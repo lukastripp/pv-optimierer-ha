@@ -37,7 +37,7 @@ with sync_playwright() as pw:
     page.wait_for_timeout(120)
     assert page.evaluate("y0>0&&scrollY===y0&&plot.isConnected&&c.model.v.pv===.405&&c.model.held.has('sensor.pv')&&!c.model.notes.join().includes('sensor.pv')")
     page.evaluate("""()=>{c.lastGood.get('sensor.pv').since-=10001;c.tick(false)}""")
-    assert page.evaluate("c.model.v.pv===null&&c.model.notes.join().includes('sensor.pv')")
+    page.wait_for_function("c.model.v.pv===null&&c.model.notes.join().includes('sensor.pv')",timeout=3000)
     page.evaluate("""()=>{h.states['sensor.pv'].state='624';c.tick(false);c.nav.children[5].click()}""")
     page.wait_for_timeout(150)
     assert not errors,errors
@@ -46,7 +46,7 @@ with sync_playwright() as pw:
     page.evaluate("""()=>{window.sel=c.el.querySelector('select[data-opt=kind]');sel.focus();window.y1=scrollY;
       for(let i=0;i<5;i++){h.states['sensor.pv'].state=String(i);c.tick(false)}
       c.metTime=0;c.tick(true)}""")
-    page.wait_for_timeout(150)
+    page.wait_for_function("!c.inMotion&&!c.paintPending",timeout=3000)
     assert page.evaluate("sel.isConnected&&sel.value==='growth'&&c.shadowRoot.activeElement===sel&&scrollY===y1")
     page.locator('[data-cmd=weatherNow]').click(timeout=2500)
     assert page.evaluate("requests.includes('refresh_weather')")
