@@ -4,6 +4,10 @@ Estimate solar production, household demand and battery reserves. Compare foreca
 
 ![Dashboard with simulated readings](dashboard.png)
 
+## Beta 2 · Setup assistant
+
+On dev (4.7.1b2), open **Diagnostics → Setup assistant**. Check readings, PV and batteries, grid balance and forecast coverage. Use the How-to links for guidance. Recheck warnings under steady load with an independent home meter. Balance tolerance is the greater of 150 W or 10% of peak absolute power across PV, load and grid in the current sample. The assistant makes no changes. For YAML resources use `?v=4.7.1b2`.
+
 ## Install
 
 1. Use Home Assistant 2026.3 or later. [Open in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=lukastripp&repository=pv-optimierer-ha&category=integration) or add `https://github.com/lukastripp/pv-optimierer-ha` as a custom **Integration** repository. Download PV Optimierer. For manual installation, copy the release folder `custom_components/pv_optimizer` into `/config/custom_components/`.

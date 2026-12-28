@@ -14,6 +14,12 @@
 
 *Beispielansicht mit simulierten Werten. Wetterdaten im Betrieb von [Open-Meteo](https://open-meteo.com/) unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
 
+## Beta 2 · Inbetriebnahmeassistent
+
+Im Entwicklungszweig 4.7.1b2 unter **Diagnose → Inbetriebnahmeassistent** die vier Schritte öffnen. Prüfe Messwerte und Einheiten, Erzeuger und Speicher, Haus- und Netzbilanz sowie Wetter und Verbrauchsprofil. Mit **Weiter** wechselst du den Schritt. **How-to** führt direkt zur passenden Erklärung. Für YAML-Ressourcen die Versionsangabe auf `?v=4.7.1b2` aktualisieren.
+
+Grün bedeutet plausibel, Blau steht für fehlende Prüfvoraussetzungen, Gelb für einen Prüfhinweis und Rot für einen konkreten Konfigurations- oder Messfehler. Für die Hausbilanz gilt der größere Wert aus 150 W und 10 % der höchsten Leistung von PV, Haus und Netz. Vergleiche bei ruhiger Last und zeitgleichen Sensorwerten. Ein aus denselben Messwerten gebildeter Haus-Helfer ist keine unabhängige Kontrolle. Auch unterschiedliche Entitäten können denselben Zähler abbilden. Hinweise auf Doppelzählung, Ladung im Hausverbrauch oder vertauschte Vorzeichen sind deshalb als Gegenprobe gedacht. Es wird nichts geschaltet, gespeichert oder automatisch umkonfiguriert.
+
 ## Funktionen
 
 - Erzeugung, Verbrauch, Einspeisung und Bezug mit Tageswerten und Stundenverlauf

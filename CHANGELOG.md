@@ -1,3 +1,9 @@
+## 4.7.1b2
+
+- Beta 2 auf Basis von Stable 4.7.0. Inbetriebnahmeassistent unter Diagnose mit vier Schritten und direkten How-to-Verweisen.
+- Automatische Prüfung von Messwerten, Einheiten, Mehrfachzuordnungen, Netzrichtung, möglicher Doppelzählung bei Speicherladung und Prognosegrundlagen.
+- Keine Änderung am Datenbankschema oder an der Anlagenkonfiguration.
+
 ## 4.7.0
 
 - Automatische Installation der Karte unter www/community/pv-optimierer, Registrierung der Ressource im Speichermodus und eigenes Dashboard in der Seitenleiste.

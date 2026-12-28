@@ -1,6 +1,6 @@
 const fs=require("fs"),assert=require("node:assert/strict");
 global.window=global;global.HTMLElement=class{};global.customElements={get(){},define(){}};
-eval(fs.readFileSync("custom_components/pv_optimizer/frontend/pv-optimierer.js","utf8").replace(/\}\)\(\);\s*$/,"global.api={runtime,displayStates,updateTree,live,screen,diagnostics,predictor,guide};})();"));
+eval(fs.readFileSync("custom_components/pv_optimizer/frontend/pv-optimierer.js","utf8").replace(/\}\)\(\);\s*$/,"global.api={runtime,displayStates,updateTree,live,screen,diagnostics,predictor,guide,commissioning,assistantView};})();"));
 const {runtime,displayStates,updateTree,live,screen,diagnostics}=api;
 const now=Date.now(),ha={states:{},config:{},user:{is_admin:true}},c=runtime(JSON.parse(fs.readFileSync('tests/plant.json')),ha);
 const m={now,c,notes:[],hist:new Map(),met:new Map(),en:false},card={ha,c,model:m};
@@ -56,3 +56,35 @@ for(const en of [false,true]){
  assert.equal(new Set(ids).size,ids.length);
 }
 console.log('OK bilingual guide and generic meter examples')
+
+{
+ const power=(v,unit='W',age=0)=>({state:String(v),attributes:{unit_of_measurement:unit},last_updated:new Date(now-age).toISOString()});
+ const conf={...c,pv:['sensor.pv'],sources:undefined,extras:[],vordach_aktiv:false,ac:'',house:'sensor.home',grid:'sensor.grid',grid_mode:'signed',grid_flip:false,batteries:[],planes:[],inverters:[],weather:false};
+ const input={'sensor.pv':power(800),'sensor.home':power(500),'sensor.grid':power(-300)};
+ const evaluate=(options={},states={},held=new Set())=>{
+  const cfg={...conf,...options},readings={...input,...states};
+  const data={c:cfg,now,states:readings,held,v:live(cfg,readings),hist:new Map()};
+  const steps=api.commissioning(data);
+  assert.equal(steps.length,4);
+  for(const s of steps)for(const item of s.items)assert(api.guide(false).includes('data-detail="setup-'+item.help+'"'));
+  return steps.map(s=>s.items.map(r=>r.message).join(' '));
+ };
+ assert.match(evaluate()[2],/plausibel/);
+ assert.match(evaluate({grid_flip:true})[2],/vertauscht/);
+ assert.match(evaluate({}, {'sensor.grid':power(-300,'kWh')})[0],/W . kW/);
+ assert.match(evaluate({house:''})[2],/berechnet/);
+ assert.match(evaluate({pv:['sensor.pv','sensor.pv']})[1],/mehrfach/);
+ assert.match(evaluate({}, {'sensor.pv':power(800,'W',190000)})[2],/warten/);
+ assert.match(evaluate({}, {},new Set(['sensor.grid']))[2],/warten/);
+ assert.match(evaluate({batteries:[{soc:'sensor.soc',power:'sensor.bat',coupling:'AC'}]},
+  {'sensor.bat':power(-1000),'sensor.soc':power(50,'%'),'sensor.grid':power(700),'sensor.home':power(1500)})[2],/Akkuladung/);
+ const split={grid_mode:'split',grid:'',import:'sensor.i',export:'sensor.e'};
+ assert.match(evaluate(split,{'sensor.i':power(0),'sensor.e':power(300)})[2],/plausibel/);
+ assert.match(evaluate(split,{'sensor.i':power(0),'sensor.e':power(-300)})[2],/Richtung/);
+ assert.match(evaluate()[3],/Dachfläche/);
+ for(let assistStep=0;assistStep<4;assistStep++){
+  const html=api.assistantView({assistStep},m,{});
+  assert(html.includes('data-assist="'+assistStep+'" aria-pressed="true"'));
+ }
+ console.log('OK setup assistant steps, sign, units, duplication, battery, split, stale and held data')
+}

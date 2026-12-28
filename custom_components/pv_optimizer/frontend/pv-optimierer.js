@@ -1,4 +1,4 @@
-/* PV Optimierer | Home Assistant Lovelace | 4.7.0 | Zentraler Wetterdienst, Statistik lesend, keine Gerätebefehle */
+/* PV Optimierer | Home Assistant Lovelace | 4.7.1b2 | Zentraler Wetterdienst, Statistik lesend, keine Gerätebefehle */
 (() => {
 "use strict";
 const TAG="pv-optimierer", H=3600000, DAY=24*H, Z="Europe/Berlin";
@@ -952,6 +952,11 @@ class PVCard extends HTMLElement {
  async command(ev){
   if(ev.target.closest?.('[data-database]')?.hasAttribute?.('data-database'))return;
   const button=ev.target.closest?.('button');
+  if(button?.dataset.assist!==undefined){
+   const step=Number(button.dataset.assist);
+   if(Number.isInteger(step)&&step>=0&&step<4){this.assistStep=step;this.draw()}
+   return
+  }
   const topic=button?.dataset.guideJump;
   if(topic){this.jumpToHelp(topic);return}
   if(button?.dataset.guidePage!==undefined){
@@ -1358,6 +1363,12 @@ const extrasCSS=`
 .terminal input[type=search]{flex:1;min-width:140px;cursor:text}.terminal input{accent-color:#58d7af}
 .lines{height:clamp(240px,38vh,510px);overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid #263648;margin-top:12px;padding:9px 0}
 .lines div{padding:3px 4px}.lines div:hover{background:#152334}.l-debug{color:#86b9e8}.l-warning{color:#ffd172}.l-error{color:#ff8585}
+.commission{background:#152535;border:1px solid #335064;border-radius:12px;padding:12px;margin:10px 0}
+.commission summary{cursor:pointer;font-size:16px;font-weight:650}
+.commission .checksteps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
+.commission .checksteps button{margin:0;text-align:left;min-height:62px;white-space:normal}
+.commission button[aria-pressed=true]{border-color:#5ce0bc;background:#204549}
+.commission button:focus-visible{outline:2px solid #ffcf69}
 .guide{max-width:980px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .guide>header,.guide .helpbox{padding:clamp(14px,3%,25px);border:1px solid #2e435a;border-radius:14px;background:#142131}
 .guide>header{background:linear-gradient(115deg,#183945,#142638);border-color:#305661}
@@ -1501,8 +1512,8 @@ function guide(en){
 {% endfor %}
 {{ ([0,ns.w] | max | round(1)) if ns.valid and ns.w >= -50 else none }}`)+'</pre></details>')
  +topic(['mdi:check-circle-outline','Schnellcheck nach der Einrichtung','Quick checks after setup',
- 'Vergleiche gleichzeitige Werte unter Diagnose. Prüfe bei fehlender Sonne und ruhendem Speicher, ob Hausleistung und Netzbezug ungefähr gleich sind. Bei einem zweiten Verbraucher sollten beide Werte steigen.|Bei 2 kW PV, 700 W Hausleistung und ruhendem Speicher erwartest du rund 1,3 kW Einspeisung. Erscheint stattdessen Bezug, prüfe die Netzrichtung. Bei zwei Sensoren muss die inaktive Richtung 0 W anzeigen.|Lädt der Speicher bei 2 kW PV und 700 W Hausleistung mit 1 kW auf der AC-Seite, bleiben etwa 300 W Einspeisung. Steigt die angezeigte Hausleistung um die Ladeleistung, prüfe den Haus-Helfer und den Hybrid-Saldo auf Doppelzählung.|Vergleiche die Tageszähler nach einem vollständigen Tag. 500 W über zwei Stunden sind 1 kWh. Bei fehlenden Werten zuerst Zeitstempel und Einheiten prüfen. Unterschiedliche Aktualisierungszeiten und Umwandlungsverluste können kleine Abweichungen erklären.',
- 'Compare simultaneous readings in Diagnostics. With no sunlight and an idle battery, home load should roughly match grid import. Switching on another load should increase both.|With 2 kW PV, 700 W home load and idle storage, expect about 1.3 kW export. If import appears, check grid polarity. With separate sensors the idle direction must read 0 W.|At the same PV and load, charging at 1 kW on the AC side leaves about 300 W export. If home load rises by the charging power, check the home helper and hybrid balance for double counting.|Check daily counters after one full day. 500 W for two hours equals 1 kWh. For missing values check timestamps and units first. Update timing and conversion losses can explain small differences.'],56)
+ 'Öffne Diagnose → Inbetriebnahmeassistent. Grün bedeutet plausibel, Blau offen, Gelb prüfen und Rot einen konkreten Eingabefehler. Die Prüfung verändert keine Einstellungen. Vergleiche bei stabiler Last. Die Bilanz toleriert mindestens 150 W oder 10 % der größten angezeigten Leistung von PV, Haus und Netz. Ein berechneter Hauswert ist keine unabhängige Gegenprobe.|Vergleiche gleichzeitige Werte unter Diagnose. Prüfe bei fehlender Sonne und ruhendem Speicher, ob Hausleistung und Netzbezug ungefähr gleich sind. Bei einem zweiten Verbraucher sollten beide Werte steigen.|Bei 2 kW PV, 700 W Hausleistung und ruhendem Speicher erwartest du rund 1,3 kW Einspeisung. Erscheint stattdessen Bezug, prüfe die Netzrichtung. Bei zwei Sensoren muss die inaktive Richtung 0 W anzeigen.|Lädt der Speicher bei 2 kW PV und 700 W Hausleistung mit 1 kW auf der AC-Seite, bleiben etwa 300 W Einspeisung. Steigt die angezeigte Hausleistung um die Ladeleistung, prüfe den Haus-Helfer und den Hybrid-Saldo auf Doppelzählung.|Vergleiche die Tageszähler nach einem vollständigen Tag. 500 W über zwei Stunden sind 1 kWh. Bei fehlenden Werten zuerst Zeitstempel und Einheiten prüfen. Unterschiedliche Aktualisierungszeiten und Umwandlungsverluste können kleine Abweichungen erklären.',
+ 'Open Diagnostics → Setup assistant. Green means plausible, blue pending, amber review and red invalid input. No settings are changed. Compare under steady load. Tolerance is the larger of 150 W and 10% of the largest PV, household or absolute grid reading. Calculated home load cannot independently validate the balance.|Compare simultaneous readings in Diagnostics. With no sunlight and an idle battery, home load should roughly match grid import. Switching on another load should increase both.|With 2 kW PV, 700 W home load and idle storage, expect about 1.3 kW export. If import appears, check grid polarity. With separate sensors the idle direction must read 0 W.|At the same PV and load, charging at 1 kW on the AC side leaves about 300 W export. If home load rises by the charging power, check the home helper and hybrid balance for double counting.|Check daily counters after one full day. 500 W for two hours equals 1 kWh. For missing values check timestamps and units first. Update timing and conversion losses can explain small differences.'],56)
  +topic(['mdi:home-lightning-bolt','Hausverbrauch heute · kWh','Home consumption today · kWh',
  'Hast du bereits einen funktionierenden Tageswert wie sensor.hausverbrauch_heute, behalte ihn. Sonst verwende einen fortlaufenden Hausenergiezähler oder erstelle ihn im nächsten Schritt. Ein Netzbezugszähler allein lässt den Eigenverbrauch aus.|Helfer erstellen → Integral (Riemann-Summe). Quelle z. B. sensor.hausleistung_aktuell in W. Name „Hausenergie gesamt“, Präfix k, Zeit h, Methode links für stufenförmige Messwerte. Bei kW das Präfix weglassen. Ergebnis in kWh prüfen.|Helfer erstellen → Verbrauchszähler. Quelle „Hausenergie gesamt“, Name „Hausverbrauch heute“, Zyklus täglich, Versatz 0. Bei fortlaufenden absoluten Zählerständen Differenzwerte und regelmäßiges Zurücksetzen der Quelle ausschalten.|Im Editor unter Messwerte → Hausverbrauch heute auswählen. Bei 500 W über zwei Stunden sollte der Zähler um etwa 1 kWh steigen. Der erste angefangene Tag bleibt unvollständig.',
  'Keep an existing daily value such as sensor.hausverbrauch_heute. Otherwise use a cumulative home energy counter or create one below. Grid import alone misses self-consumed energy.|Create helper → Integral. Use home power in W, e.g. sensor.hausleistung_aktuell. Name it Home energy total. Choose prefix k, time h and left rule for step-like readings. For kW omit the prefix. Check for kWh.|Create helper → Utility meter. Choose Home energy total, name it Home consumption today, daily cycle and zero offset. Disable delta values and periodic source resets for a continuous absolute counter.|Select under Meters → Home consumption today. Two hours at 500 W should add about 1 kWh. The first partial day is incomplete.'],51)
@@ -1890,7 +1901,7 @@ function dbMount(card,m){
 function databaseView(m,d){
  const t=(de,en)=>m.en?en:de,db=d.database;
  const heading='<h3>SQLite · '+t('Datenbank & Aufzeichnung','Database & recording')+'</h3>';
- if(!db)return heading+'<small>'+t('Warte auf Backend 4.7.0 …','Waiting for backend 4.7.0 …')+'</small>';
+ if(!db)return heading+'<small>'+t('Warte auf Backend 4.7.1b2 …','Waiting for backend 4.7.1b2 …')+'</small>';
  if(db.error)return heading+'<p class="warn">'+t('Lesefehler','Read failed')+' · '+esc(db.error)+'</p>';
  const w=db.write||{},now=Date.now()/1000,stamp5=x=>stamp(x,m.en);
  const bytes=n=>n>=1073741824?fmt(n/1073741824,2)+' GiB':n>=1048576?fmt(n/1048576,2)+' MiB':fmt(n/1024,1)+' KiB';
@@ -1936,6 +1947,92 @@ function gridHistory(m){
  return '<small>'+t('Letzte 24 volle Stunden · kWh. Getrennte Werte sind Stundenmittel über die verfügbaren Messungen. SQLite benötigt mindestens 45 Minuten. Ein einzelner Recorder-Saldo genügt nicht für die Aufteilung.','Last 24 complete hours · kWh. Directional energy is estimated using available samples. SQLite requires 45 minutes. A net Recorder mean alone cannot give both totals.')+'</small><div class="soc-scroll"><table><thead><tr>'+
  [t('Beginn','Start'),t('Bezug','Import'),t('Einspeisung','Export'),t('Saldo','Net')].map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
 }
+// Live commissioning checks. Only independent, synchronized readings can support a diagnosis.
+function commissioning(m,d={}){
+ const {c,v,now=Date.now(),states={},en}=m,t=(a,b)=>en?b:a;
+ const sections=[t('Messwerte','Readings'),t('PV & Speicher','PV & storage'),t('Haus & Netz','Home & grid'),t('Prognose','Forecast')].map(title=>({title,items:[]}));
+ const add=(i,level,message,help)=>sections[i].items.push({level,message,help});
+ const val=(id,k='p')=>reading(states[id],k);
+ const grid=gridMode(c)==='signed'?[c.grid]:[c.import,c.export];
+ const bat=c.batteries.flatMap(b=>b.power?[b.power]:[b.charge,b.discharge]);
+ const pv=c.sources?c.sources.flatMap(s=>s.meters):[...c.pv,...(c.vordach_aktiv?c.extras.map(i=>i.sensor):[])];
+ const core=list([...pv,...grid,...bat,c.ac,c.house]);
+ const types={p:'W / kW',s:'0–100 %',t:'°C / °F',e:'Wh / kWh'};
+ const active=measurements(c).filter(([,id])=>![c.grid,c.import,c.export].includes(id)||grid.includes(id));
+ const seen=new Set(),pending=id=>m.held?.has(id);
+ for(const [,id,k] of active){
+  if(seen.has(id+k))continue;
+  seen.add(id+k);
+  if(pending(id)){add(0,1,id+t(' · Aktualisierung läuft',' · Updating'),50);continue}
+  if(!ok(val(id,k))){
+   const st=states[id],unit=st?.attributes?.unit_of_measurement;
+   add(0,3,id+' · '+(st?String(st.state)+' '+(unit||''):t('Entität fehlt','Entity missing'))+t(' · erwartet ',' · expected ')+types[k],50);
+  }
+ }
+ const times=timing(c,states,now,d,en).rows.filter(r=>core.includes(r.id));
+ const late=times.filter(r=>r.issue&&ok(r.v)&&!pending(r.id));
+ if(late.length)add(0,2,t('Zeitversatz prüfen · ','Check timestamps · ')+late.map(r=>r.id+' '+r.issue).join(', '),50);
+ if(!sections[0].items.length)add(0,seen.size?0:1,seen.size?seen.size+t(' Messwerte mit passender Einheit',' readings with valid units'):t('Zuerst Sensoren im Karteneditor zuordnen.','Assign sensors in the card editor first.'),50);
+ if(!pv.length)add(1,2,t('Reine PV-Leistung für den Ist-Vergleich zuordnen.','Assign PV-only power to compare actual production.'),50);
+ const common=list(pv).filter(id=>pv.indexOf(id)!==pv.lastIndexOf(id)||[c.ac,c.house,...grid,...bat].includes(id));
+ if(common.length)add(1,3,t('PV-Sensor mehrfach verwendet. Messgruppen und Hybrid-Saldo trennen · ','PV sensor reused. Separate groups and hybrid AC · ')+common.join(', '),50);
+ for(const s of c.sources||[]){
+  if(!s.meters.length||!ok(sourceValue(s,1)))add(1,3,s.name+t(' · Messwert und DC-Umrechnung prüfen.',' · Check meter and DC conversion.'),50);
+ }
+ for(const id of list(pv))if(val(id)<0&&!pending(id))add(1,3,id+t(' · negative PV-Leistung. Messrichtung prüfen.',' · Negative PV. Check polarity.'),2);
+ for(const b of c.batteries){
+  if(!b.soc||!b.power&&!(b.charge&&b.discharge))add(1,2,b.name+t(' · Ladezustand und Speicherleistung ergänzen.',' · Add SOC and battery power.'),3);
+  if(b.included&&!c.ac)add(1,2,b.name+t(' · Hybrid-Saldo fehlt. Bei separatem AC-Speicher Zuordnung prüfen.',' · Missing hybrid AC. Check inclusion for standalone storage.'),3);
+  if(!b.power&&b.charge&&b.discharge&&(b.charge===b.discharge||val(b.charge)<0||val(b.discharge)<0))add(1,3,b.name+t(' · Für getrennte Richtungen zwei positive Messwerte verwenden.',' · Use two distinct positive readings for split power.'),3);
+ }
+ if(c.sources?.some(s=>s.hybrid)&&!c.ac&&!c.house)add(1,2,t('Bei Hybrid-PV den AC-Saldo oder eine eigene Hausmessung ergänzen.','For hybrid PV add net AC or an independent home meter.'),3);
+ if(!sections[1].items.length)add(1,ok(v.pv)&&!pv.some(pending)?0:1,t('PV-Quellen · ','PV sources · ')+pv.length+t(' · Speicher · ',' · Batteries · ')+c.batteries.length,3);
+ if(grid.some(id=>!id))add(2,2,t('Für den Vergleich Netzsaldo oder beide Richtungen zuordnen.','Assign net grid power or both directions for comparison.'),2);
+ if(grid.length===2&&grid[0]&&grid[1]){
+  if(grid[0]===grid[1])add(2,3,t('Bezug und Einspeisung verwenden denselben Sensor.','Import and export share a sensor.'),2);
+  if(grid.every(id=>ok(val(id))&&!pending(id))&&(!ok(v.imp)||!ok(v.exp)||Math.min(v.imp,v.exp)>.05))
+   add(2,2,t('Bezug und Einspeisung prüfen. Nach Vorzeichenkorrektur muss eine Richtung null sein.','Check import and export. After polarity adjustment one direction should be zero.'),2);
+ }
+ const net=diff(v.imp,v.exp),charge=sum(v.stores.map(s=>ok(s.ac)?Math.max(0,-s.ac):null));
+ const scale=Math.max(.15,.1*Math.max(v.pv||0,v.house||0,Math.abs(net||0)));
+ const ready=!sections[2].items.length&&pv.length&&grid.every(Boolean)&&!common.length&&!late.length&&core.every(id=>ok(val(id))&&!pending(id))&&ok(v.pv)&&ok(net)&&v.stores.every(s=>ok(s.ac));
+ const watts=x=>Math.round(x*1000)+' W';
+ if(!ready)add(2,1,t('Für die Bilanz auf vollständige, zeitgleiche Leistungen warten.','Waiting for complete, synchronized power readings.'),56);
+ else if(!c.house)add(2,1,t('Hausleistung wird berechnet. Für eine unabhängige Prüfung einen Hauszähler zuordnen.','Home load is calculated. Assign a separate home meter for validation.'),40);
+ else if(!ok(v.house))add(2,3,t('Hausleistung muss positiv oder null sein.','Home load must be nonnegative.'),40);
+ else {
+  const err=v.residual;
+  const independent=c.house!==c.grid&&!bat.includes(c.house)&&!grid.includes(c.house)&&c.house!==c.ac;
+  if(!independent)add(2,3,t('Hauszähler wird auch für einen anderen Energiefluss verwendet.','Home meter reused for another flow.'),40);
+  else if(grid.length===1&&Math.abs(net)>scale&&(!ok(err)||Math.abs(err)>scale)&&
+          Math.abs(flow({...c,grid_flip:!c.grid_flip},val).residual??Infinity)<=scale)
+   add(2,2,t('Netzrichtung möglicherweise vertauscht. Gegenprobe ohne Sonne bei ruhendem Speicher durchführen.','Grid polarity may be reversed. Recheck with no PV and idle storage.'),2);
+  else if(!ok(err))add(2,2,t('Bilanz unvollständig oder negativ. Prüfe Richtung und fehlende Quellen.','Incomplete or negative balance. Check polarity and missing sources.'),56);
+  else if(Math.abs(err)<=scale)add(2,0,t('Bilanz plausibel · Abweichung ','Balance plausible · difference ')+watts(err)+' · ±'+watts(scale),56);
+  else if(charge>scale&&Math.abs(err+charge)<=scale)add(2,2,t('Hauswert enthält möglicherweise die Akkuladung · ','Home reading may include battery charging · ')+watts(charge),40);
+  else {
+   const suspect=(v.gen||[]).find(s=>s.kw>scale&&Math.abs(err-s.kw)<=scale);
+   add(2,2,t('Bilanz minus Haus · ','Balance minus home · ')+watts(err)+(suspect?t(' · Mögliche Doppelzählung bei ',' · Possible duplicate in ')+suspect.name:t(' · Prüfe Messgrenzen und Vorzeichen.',' · Check meter coverage and signs.')),56);
+  }
+ }
+ if(!c.planes.length)add(3,2,t('Aktive Dachfläche mit Wechselrichter verknüpfen.','Link an active array to an inverter.'),1);
+ if(!c.weather)add(3,1,t('Wetter ist ausgeschaltet. Für die Solarprognose aktivieren.','Weather is off. Enable it for solar forecasts.'),0);
+ else if(!d.updated||now-d.updated*1000>=MET_MAX||!m.met?.size)add(3,2,t('Aktuelle Wetterprognose fehlt. Letzten Abruf prüfen.','No current forecast. Check the last weather request.'),0);
+ const start=days(now)[0][0],hours=new Set([...m.hist.values()].filter(r=>ok(r.house)&&r.t<start&&r.t>=start-42*DAY).map(r=>r.h)).size;
+ add(3,hours===24?0:1,t('Verbrauchsprofil · ','Load profile · ')+hours+'/24 h'+(hours<24?t(' · Mindestens 45 Messminuten je Stunde sammeln.',' · Collect at least 45 minutes per hour.'):' '),60);
+ return sections;
+}
+function assistantView(card,m,d){
+ const t=(a,b)=>m.en?b:a,steps=commissioning(m,d),i=card.assistStep||0;
+ const levels=steps.map(s=>Math.max(...s.items.map(r=>r.level)));
+ const badge=n=>'<strong style="color:'+['#5ce0bc','#9fcaff','#ffcf69','#ff9683'][n]+'">● '+t(['Plausibel','Offen','Prüfen','Fehler'][n],['Plausible','Pending','Review','Error'][n])+'</strong>';
+ return '<details data-detail="commission" class="commission"><summary>'+t('Inbetriebnahmeassistent','Setup assistant')+' · '+badge(Math.max(...levels))+'</summary><p>'+
+ t('Live-Prüfung ohne Änderungen. Bei Abweichungen unter stabiler Last erneut vergleichen.','Read-only live checks. Recheck deviations under steady load.')+'</p><div class="checksteps">'+
+ steps.map((s,j)=>'<button type="button" data-assist="'+j+'" aria-pressed="'+(i===j)+'">'+(j+1)+' · '+s.title+'<br>'+badge(levels[j])+'</button>').join('')+'</div><h3>'+steps[i].title+' · '+(i+1)+'/4</h3>'+
+ steps[i].items.map(r=>'<p>'+badge(r.level)+' · '+esc(r.message)+' <button type="button" data-guide-jump="setup-'+r.help+'">How-to ↗</button></p>').join('')+
+ '<button type="button" data-assist="'+((i+1)%4)+'">'+(i===3?t('Zum Anfang','Start over'):t('Weiter','Next'))+' →</button></details>';
+}
+
 function diagnostics(card,m,d){
  const c=m.c,v=m.v,now=Date.now()/1000,age=x=>x?fmt((now-x)/60,0)+' min':'–',left=x=>fmt(Math.max(0,(x||0)-now)/60,0)+' min';
  const km=distanceKm(c.lat,c.lon,d.profile?.latitude,d.profile?.longitude);
@@ -1965,7 +2062,7 @@ function diagnostics(card,m,d){
  const refresh=card.ha?.user?.is_admin?'<button data-cmd="weatherNow" '+(card.refreshing?'disabled':'')+'>'+(card.refreshing?'…':m.en?'Refresh weather now':'Wetterdaten jetzt aktualisieren')+'</button> '+esc(msg?.[+!!m.en]||''):'';
  facts.push([m.en?'Weather check':'Wetterprüfung',stamp(d.weather_check)],['Status',d.weather_wait?(m.en?'Waiting':'Wartet') : d.weather_busy?(m.en?'Running':'Läuft'):d.until>now?'HTTP 429':!c.weather?'Aus':d.next&&now-d.next>90?(m.en?'Overdue':'Überfällig'):'–']);
  const cycles=(d.grid_cycles||[]).slice(-8).reverse().map(e=>'<small>'+esc(e.name)+' · '+stamp(e.start)+' – '+stamp(e.end)+' · '+fmt(e.initial,1)+' → '+fmt(e.peak,1)+' % · '+(e.done?(m.en?'Ended':'Beendet'):(m.en?'Active / balancing':'Aktiv / Ladepause'))+'</small>').join('');
- return '<h2>Diagnose · Live</h2><div style="height:3.5em;overflow:auto">'+notes+'</div><div>'+refresh+'</div>'+grid(facts)+detail('regeneration',m.en?'Grid charging · possible BMS cycle':'Netzladung · möglicher BMS-Lauf',cycles||'–')+overview43(m,d)+climate450(m,d)+databaseView(m,d)+detail('grid24',m.en?'Grid connection · 24 h':'Netzanschluss · 24 h',gridHistory(m))+detail('coverage','GTI · Neigung / Azimut · Rasterpunkt',metersBar(cached))+detail('calls','HTTP / UTC',metersBar(Object.entries(d.counts||{}).map(([k,v])=>[k,v,v])))+'<h3>Live · kW</h3>'+metersBar(bars.map(([k,x])=>[k,x,fmt(x,3)]))+v.stores.map(s=>'<article>'+esc(s.name)+' · '+fmt(s.soc,1)+' % · '+fmt(s.kw,3)+' kW · AC ≈ '+fmt(s.ac,3)+' kW · '+energy(s.free)+' frei</article>').join('')+detail('sensors','Sensoren',readings)+balanceReview(c,m)+compareView(m,d)+archiveView(d,m.en,m.hist)+(card.ha.user?.is_admin?btn('journal',m.en?'Download archive':'Archiv herunterladen'):'')+'<h3>Prognose · Training</h3>'+curves(m)+model+detail('reject','Ausgeschlossen',json(m.en?Object.fromEntries(Object.entries(d.reject||{}).map(([k,v])=>[english(k),v])):d.reject))+detail('profile','Profil',json(d.plant))+detail('versions','Revisionen',json(d.versions))+btn('export','Export JSON')+(card.ha.user?.is_admin?btn('debug','Debug 30 min')+btn('raw','API JSON'):'')+esc(card.notice)+detail('raw','API',json(card.payload))
+ return '<h2>Diagnose · Live</h2>'+assistantView(card,m,d)+'<div style="height:3.5em;overflow:auto">'+notes+'</div><div>'+refresh+'</div>'+grid(facts)+detail('regeneration',m.en?'Grid charging · possible BMS cycle':'Netzladung · möglicher BMS-Lauf',cycles||'–')+overview43(m,d)+climate450(m,d)+databaseView(m,d)+detail('grid24',m.en?'Grid connection · 24 h':'Netzanschluss · 24 h',gridHistory(m))+detail('coverage','GTI · Neigung / Azimut · Rasterpunkt',metersBar(cached))+detail('calls','HTTP / UTC',metersBar(Object.entries(d.counts||{}).map(([k,v])=>[k,v,v])))+'<h3>Live · kW</h3>'+metersBar(bars.map(([k,x])=>[k,x,fmt(x,3)]))+v.stores.map(s=>'<article>'+esc(s.name)+' · '+fmt(s.soc,1)+' % · '+fmt(s.kw,3)+' kW · AC ≈ '+fmt(s.ac,3)+' kW · '+energy(s.free)+' frei</article>').join('')+detail('sensors','Sensoren',readings)+balanceReview(c,m)+compareView(m,d)+archiveView(d,m.en,m.hist)+(card.ha.user?.is_admin?btn('journal',m.en?'Download archive':'Archiv herunterladen'):'')+'<h3>Prognose · Training</h3>'+curves(m)+model+detail('reject','Ausgeschlossen',json(m.en?Object.fromEntries(Object.entries(d.reject||{}).map(([k,v])=>[english(k),v])):d.reject))+detail('profile','Profil',json(d.plant))+detail('versions','Revisionen',json(d.versions))+btn('export','Export JSON')+(card.ha.user?.is_admin?btn('debug','Debug 30 min')+btn('raw','API JSON'):'')+esc(card.notice)+detail('raw','API',json(card.payload))
 
 }
 
@@ -2010,7 +2107,7 @@ class PVEditor extends HTMLElement {
    this.d=await rpc(this.h,"edit");this.a=structuredClone(this.d.plant)||migrate(this.raw,this.h);
    locale=this.T('de-DE','en-GB');this.message=this.d.synced?"✓ "+stamp(this.d.synced/1000):"Migration · "+this.a.planes.length;
    this.render()
-  }catch(e){this.shadowRoot.textContent=e.message||"Backend 4.7.0?";this.started=false}
+  }catch(e){this.shadowRoot.textContent=e.message||"Backend 4.7.1b2?";this.started=false}
  }
  edit(el){
   const path=el.dataset.path,keys=path.split('.'),k=keys.pop(),obj=keys.reduce((x,k)=>k==="port"?(x.port??={}):x[k],this.a);
@@ -2082,7 +2179,7 @@ class PVEditor extends HTMLElement {
    status.innerHTML=[[(c.weather&&ok(c.lat)&&ok(c.lon))?'✓':'○',t('Standort & Wetter','Site & weather')],[c.inverters.length?'✓':'○',c.inverters.length+' '+t('Wechselrichter','Inverters')],[count&&count===active.length?'✓':'⚠',count+'/'+active.length+' '+t('Flächen zugeordnet','arrays linked')],[good?'✓':'⚠',sources.length+' '+t('PV-Quellen','PV sources')],[ok(flow.house)&&ok(flow.imp)&&ok(flow.exp)?'✓':'○',t('Haus & Netz','Home & grid')],['i',meters+'/'+count+' '+t('Flächensensoren','array meters')],['○',a.planes.length-active.length+' '+t('inaktive Flächen','inactive arrays')]].map(([x,y])=>'<span>'+x+' · '+esc(y)+'</span>').join('')
   }
   if(this.a.guide440){this.check();return}
-  this.shadowRoot.querySelector('.hero').innerHTML='<small>PV OPTIMIERER　/　4.7.0</small><h2><ha-icon icon="mdi:map-marker"></ha-icon> '+esc(c.location)+'</h2><small>'+fmt(c.lat,5)+'° · '+fmt(c.lon,5)+'°</small>'+grid([['PV',fmt(sum(c.planes.map(p=>p.kwp)),3)+' kWp'],[this.T('Flächen','Arrays'),c.planes.length],[this.T('Wechselrichter','Inverters'),c.inverters.length],[this.T('Speicher','Storage'),c.batteries.length+' · '+fmt(c.capacity,2)+' kWh']]);
+  this.shadowRoot.querySelector('.hero').innerHTML='<small>PV OPTIMIERER　/　4.7.1b2</small><h2><ha-icon icon="mdi:map-marker"></ha-icon> '+esc(c.location)+'</h2><small>'+fmt(c.lat,5)+'° · '+fmt(c.lon,5)+'°</small>'+grid([['PV',fmt(sum(c.planes.map(p=>p.kwp)),3)+' kWp'],[this.T('Flächen','Arrays'),c.planes.length],[this.T('Wechselrichter','Inverters'),c.inverters.length],[this.T('Speicher','Storage'),c.batteries.length+' · '+fmt(c.capacity,2)+' kWh']]);
   this.shadowRoot.querySelectorAll('[data-angle]').forEach(el=>{
     const p=this.a.planes[el.dataset.angle];
     el.innerHTML='<svg viewBox="0 0 300 105" width="100%"><g fill="currentColor" text-anchor="middle" font-size="11"><text x="60" y="12">N</text><text x="60" y="104">S</text><text x="12" y="59">W</text><text x="108" y="59">E</text><text x="215" y="101">'+fmt(p.tilt,0)+'°</text></g><circle cx="60" cy="55" r="34" stroke="currentColor" fill="none" opacity=".4"/><path transform="rotate('+(+p.azimuth||0)+' 60 55)" d="M60 21L50 74L60 66L70 74Z" fill="#e69f18"/><path d="M158 83H285" stroke="currentColor"/><path d="M171 80h75" transform="rotate(-'+(+p.tilt||0)+' 171 80)" stroke="#d99c27" stroke-width="8"/></svg>'
