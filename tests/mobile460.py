@@ -8,7 +8,7 @@ with sync_playwright() as pw:
  for width,height in [(390,760),(820,600),(1400,600)]:
     page=b.new_page(viewport=dict(width=width,height=height))
     errors=[]
-    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.on('pageerror',lambda e:errors.append(e.stack or str(e)))
     page.set_content('<body></body>')
     page.add_script_tag(path=str(next(Path('custom_components/pv_optimizer/frontend').glob('*.js'))))
     page.evaluate("""plant=>{
@@ -24,7 +24,7 @@ with sync_playwright() as pw:
          requests.push(m.action);
          if(m.action==='refresh_weather')return 'ok';
          if(m.action==='browse')return {tables:{},sensors:[],rows:[],columns:[],points:[]};
-         if(m.action==='read')return {version:'4.7.1b2',revision:11,plant,updated:0,profile:{latitude:51,longitude:7},database:{at:Date.now()/1000,write:{},meters:{},trend:[]},logs:[]};
+         if(m.action==='read')return {version:'4.7.1b2',revision:11,plant,updated:0,profile:{latitude:51,longitude:7},database:{total:0,size:4096,free:0,page:4096,at:Date.now()/1000,write:{},meters:{},trend:[]},logs:[]};
          return {}
         }};
       c.hass=h;c.tick(true)
@@ -49,7 +49,7 @@ with sync_playwright() as pw:
     page.wait_for_function("!c.inMotion&&!c.paintPending",timeout=3000)
     assert page.evaluate("sel.isConnected&&sel.value==='growth'&&c.shadowRoot.activeElement===sel&&scrollY===y1")
     page.locator('[data-cmd=weatherNow]').click(timeout=2500)
-    assert page.evaluate("requests.includes('refresh_weather')")
+    page.wait_for_function("requests.includes('refresh_weather')",timeout=3000)
     assert not errors,errors
     print('OK Chromium',width,height,'scroll, grace, recovery, DB selection/focus, manual weather')
     page.set_default_timeout(3000)
