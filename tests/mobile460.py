@@ -24,7 +24,8 @@ with sync_playwright() as pw:
          requests.push(m.action);
          if(m.action==='refresh_weather')return 'ok';
          if(m.action==='browse')return {tables:{},sensors:[],rows:[],columns:[],points:[]};
-         if(m.action==='read')return {version:'4.7.1b2',revision:11,plant,updated:0,profile:{latitude:51,longitude:7},database:{total:0,size:4096,free:0,page:4096,at:Date.now()/1000,write:{},meters:{},trend:[]},logs:[]};
+         if(m.action==='edit')return {revision:11,plant,synced:100,versions:[]};
+         if(m.action==='read')return {version:'4.7.1',revision:11,plant,updated:0,profile:{latitude:51,longitude:7},database:{total:0,size:4096,free:0,page:4096,at:Date.now()/1000,write:{},meters:{},trend:[]},logs:[]};
          return {}
         }};
       c.hass=h;c.tick(true)
@@ -64,5 +65,41 @@ with sync_playwright() as pw:
     assert page.locator('.guide details[open]').count()>=1
     assert not errors,errors
     print('OK live assistant, step changes and contextual help',width)
+    # Embedded editor on an existing dashboard.
+    page.get_by_role('button',name='Anlage bearbeiten').click()
+    page.locator('pv-optimierer-editor .hero').wait_for()
+    assert page.evaluate("c.inlineEditor.a.planes.length>0")
+    page.get_by_role('button',name='Schließen',exact=True).click()
+    assert not page.evaluate("requests.includes('save')")
+    # New HA instance, same minimal card as the automatic dashboard.
+    page.evaluate('''()=>{
+      window.profile=null;window.writes=0;
+      h.config.latitude=51;h.config.longitude=7;
+      h.callWS=async m=>{
+       if(m.action==='save'){writes++;profile=m.plant}
+       if(['read','edit','save'].includes(m.action))return {revision:writes,plant:profile,synced:writes?Date.now():0,versions:[],logs:[],updated:0};
+       return {};
+      };
+      c.ui.page=0;c.setConfig({type:'custom:pv-optimierer',pv_language:'auto'});
+    }''')
+    page.locator('.start471').wait_for()
+    page.locator('.primary471').click()
+    page.locator('pv-optimierer-editor #site[open]').wait_for()
+    page.get_by_role('button',name='Schließen',exact=True).click()
+    with page.expect_file_chooser() as picker:
+        page.locator('[data-plant="import"]').click()
+    picker.value.set_files('tests/plant.json')
+    page.wait_for_function('c.inlineEditor?.a?.planes?.length>0 && !c.inlineEditor.initialFile')
+    assert page.evaluate('writes===0')
+    page.locator('[data-act=save]').click()
+    page.wait_for_function('writes===1 && !c.inlineEditor && c.rev===1')
+    page.locator('.main svg').first.wait_for()
+    assert not page.locator('.start471').count()
+    page.locator('[data-plant="check"]').click()
+    page.locator('.commission[open]').wait_for()
+    page.evaluate('''()=>{h.user={id:'guest',is_admin:false};c.hass=h;c.openPlant();}''')
+    assert page.evaluate('!c.inlineEditor && c.editPlant.hidden')
+    assert not errors,errors
+    print('OK direct editor, welcome, import draft, save, assistant, guest access',width)
     page.close()
  b.close()

@@ -1,8 +1,9 @@
-## 4.7.1b2
+## 4.7.1
 
-- Beta 2 auf Basis von Stable 4.7.0. Inbetriebnahmeassistent unter Diagnose mit vier Schritten und direkten How-to-Verweisen.
-- Automatische Prüfung von Messwerten, Einheiten, Mehrfachzuordnungen, Netzrichtung, möglicher Doppelzählung bei Speicherladung und Prognosegrundlagen.
-- Keine Änderung am Datenbankschema oder an der Anlagenkonfiguration.
+- Direkter Admin-Zugang über **Anlage bearbeiten** und Startseite mit Einrichtung, JSON-Import und How-to.
+- Nach dem zentralen Speichern öffnet sich die Übersicht. Sie zeigt den Aufbau des Verbrauchsprofils und blendet Speicherdiagramme bei Anlagen ohne aktiven Akku aus.
+- Inbetriebnahmeassistent mit vier Prüfschritten, Bilanzhinweisen und direkter Hilfe. Keine automatische Änderung der Messwerte.
+- Bestehende Anlagenprofile und Datenbanken bleiben erhalten. Nach dem Update die Oberfläche vollständig neu laden.
 
 ## 4.7.0
 

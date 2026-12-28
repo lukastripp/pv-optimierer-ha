@@ -14,9 +14,9 @@
 
 *Beispielansicht mit simulierten Werten. Wetterdaten im Betrieb von [Open-Meteo](https://open-meteo.com/) unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
 
-## Beta 2 · Inbetriebnahmeassistent
+## Inbetriebnahmeassistent
 
-Im Entwicklungszweig 4.7.1b2 unter **Diagnose → Inbetriebnahmeassistent** die vier Schritte öffnen. Prüfe Messwerte und Einheiten, Erzeuger und Speicher, Haus- und Netzbilanz sowie Wetter und Verbrauchsprofil. Mit **Weiter** wechselst du den Schritt. **How-to** führt direkt zur passenden Erklärung. Für YAML-Ressourcen die Versionsangabe auf `?v=4.7.1b2` aktualisieren.
+Unter **Diagnose → Inbetriebnahmeassistent** die vier Schritte öffnen. Prüfe Messwerte und Einheiten, Erzeuger und Speicher, Haus- und Netzbilanz sowie Wetter und Verbrauchsprofil. Mit **Weiter** wechselst du den Schritt. **How-to** führt direkt zur passenden Erklärung. Für YAML-Ressourcen die Versionsangabe auf `?v=4.7.1` aktualisieren.
 
 Grün bedeutet plausibel, Blau steht für fehlende Prüfvoraussetzungen, Gelb für einen Prüfhinweis und Rot für einen konkreten Konfigurations- oder Messfehler. Für die Hausbilanz gilt der größere Wert aus 150 W und 10 % der höchsten Leistung von PV, Haus und Netz. Vergleiche bei ruhiger Last und zeitgleichen Sensorwerten. Ein aus denselben Messwerten gebildeter Haus-Helfer ist keine unabhängige Kontrolle. Auch unterschiedliche Entitäten können denselben Zähler abbilden. Hinweise auf Doppelzählung, Ladung im Hausverbrauch oder vertauschte Vorzeichen sind deshalb als Gegenprobe gedacht. Es wird nichts geschaltet, gespeichert oder automatisch umkonfiguriert.
 
@@ -52,7 +52,13 @@ Das Backend kopiert beim Einrichten die mitgelieferte Karte nach `/config/www/co
 
 Im üblichen Speichermodus wird das JavaScript-Modul automatisch registriert. Die Integration richtet eine bearbeitbare Ansicht **PV Optimierer** unter `/pv-optimierer` ein. Ein vorhandenes Dashboard mit demselben Namen oder Pfad hat Vorrang. Bei einem eigenen Dashboard mit anderem Namen kann ein zweiter Eintrag erscheinen. Im Seitenleisten-Editor lässt er sich ausblenden. Bei der Deaktivierung verschwindet das automatisch angelegte Panel. Die gespeicherte Ansicht bleibt beim Neuladen erhalten.
 
-Als Administrator die Karte bearbeiten, Standort, Dachflächen, Wechselrichter und Sensoren zuordnen. **Speichern & synchronisieren** drücken und anschließend die Karte in Home Assistant speichern. Das zentrale Profil gilt für alle Karten.
+### Erster Start ab 4.7.1
+
+1. Im Dashboard als Administrator **Einrichtung starten** wählen oder über **Konfiguration importieren** ein Anlagenprofil als JSON laden. Der Import öffnet einen Entwurf.
+2. Standort und Wetter prüfen. Unter **Meine PV-Anlage** die Wechselrichter mit ihren Dachflächen verbinden. Speicher sind optional. Unter **Energiebilanz & Sensoren** die Messwerte zuordnen.
+3. **Speichern & synchronisieren** übernimmt die Anlage zentral für alle Karten und öffnet die Übersicht. Kein zweites Speichern in Home Assistant nötig. Unter **Diagnose → Inbetriebnahmeassistent** die Bilanz prüfen.
+
+Später oben **⚙ Anlage bearbeiten** wählen. Der Home-Assistant-Stift bleibt für die Anordnung der Karten und die Kartensprache zuständig. Bei einem Konfigurationsfehler direkt nach Installation oder Update zuerst die Oberfläche vollständig neu laden (am PC Strg + F5).
 
 ### Update und Fehlersuche
 
@@ -63,7 +69,7 @@ Home Assistant und `/config/pv_optimizer.sqlite3` vor dem Update sichern. Integr
 - Im YAML-Ressourcenmodus die Ressource selbst als `type: module` eintragen und Home Assistant neu starten. Bei Bedarf denselben Pfad im Speichermodus als JavaScript-Modul ergänzen.
 
 ```text
-/local/community/pv-optimierer/pv-optimierer.js?v=4.7.0
+/local/community/pv-optimierer/pv-optimierer.js?v=4.7.1
 ```
 
 Für **Version 4.6.1** unter Ressourcen einmalig `/pv_optimizer/pv-optimierer.js?v=4.6.1` als JavaScript-Modul eintragen. Im eigenen Dashboard die Karte manuell hinzufügen. Das geht auch ab 4.7.0.

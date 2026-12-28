@@ -1,4 +1,4 @@
-/* PV Optimierer | Home Assistant Lovelace | 4.7.1b2 | Zentraler Wetterdienst, Statistik lesend, keine Gerätebefehle */
+/* PV Optimierer | Home Assistant Lovelace | 4.7.1 | Zentraler Wetterdienst, Statistik lesend, keine Gerätebefehle */
 (() => {
 "use strict";
 const TAG="pv-optimierer", H=3600000, DAY=24*H, Z="Europe/Berlin";
@@ -762,9 +762,9 @@ function screen(W,model,ui){
  if(c.vordach_aktiv&&(!c.canopy_pv||c.pv.includes(c.canopy_pv)||[c.ac,c.bat].includes(c.canopy_pv)))notices.push("Separater PV-Zweig · separaten PV-Sensor ohne Speicheranteil wählen.");
  if(!c.planes.length)notices.push("Anlage im Karteneditor einrichten.");
  else if(!c.weather)notices.push("Wetterabfrage im Karteneditor aktivieren.");
- if(c.mode==="roof"&&!validRoof(c))notices.push("Parameter der Teilflächen prüfen.");
+ if(c.planes.length&&c.mode==="roof"&&!validRoof(c))notices.push("Parameter der Teilflächen prüfen.");
  if(c.weather&&!met.size&&!notices.some(x=>x.startsWith("Wetter")))notices.push("Wetterdaten werden geladen …");
- if((c.house||c.ac)&&!ok(d.house)&&hist.size)notices.push("Verbrauchsprognose lückenhaft · Stundenmittel prüfen.");
+ if((c.house||c.ac)&&!ok(d.house)&&hist.size>=24)notices.push("Verbrauchsprognose lückenhaft · Stundenmittel prüfen.");
  const problems=fieldDefs.filter(([k])=>!(k==="ac"&&c.house)&&!((k==="import"||k==="export")&&c.grid)).flatMap(([k,,type])=>list(c[k]).filter(id=>!model.held?.has(id)&&!ok(reading(model.states?.[id],type))));
  if(!example&&problems.length)notices.push("Sensor oder Einheit prüfen · "+problems.join(", "));
  // A fixed status line keeps subsequent graphs in place when alerts change.
@@ -776,8 +776,8 @@ function screen(W,model,ui){
    s+=chip(w-margin-149,y,70,"Heute","d0",day===0)+chip(w-margin-74,y,74,"Morgen","d1",day===1);
  };
  if(page===0){
-  const cols=w>=1250?8:w>=714?4:2,cw=(bw-(cols-1)*gap)/cols;
-  tiles(v,c,fc,met,now).forEach((a,i)=>add(margin+i%cols*(cw+gap),y+Math.floor(i/cols)*(106+gap),tile(cw,...a)));
+  const cols=w>=1250?(c.batteries.length?8:7):w>=714?4:2,cw=(bw-(cols-1)*gap)/cols;
+  tiles(v,c,fc,met,now).filter(a=>a[0]!=="bat"||c.batteries.length).forEach((a,i)=>add(margin+i%cols*(cw+gap),y+Math.floor(i/cols)*(106+gap),tile(cw,...a)));
   y+=Math.ceil(8/cols)*(106+gap);
   const stack=w<1000,left=stack?bw:Math.max(318,Math.round(.31*bw)),right=stack?bw:bw-left-gap;
   s+=txt(margin,y+21,day?"Morgen":"Ab jetzt",15,ink,600);
@@ -786,12 +786,15 @@ function screen(W,model,ui){
   if(!small)s+=txt(margin+86,y+21,summary,13,muted,500);
   toggle();y+=42;
   if(small){s+=txt(margin,y+10,summary,12,muted,500);y+=23}
+  if(c.batteries.length){
   add(margin,y,storage(left,c,v));
   if(stack)y+=111+gap;
   add(stack?margin:margin+left+gap,y,planner(right,d,n));y+=(right<535?147:111)+gap;
+  }else{add(margin,y,planner(bw,d,n));y+=(bw<535?147:111)+gap}
   const count=w>=1000?2:1,gw=(bw-(count-1)*gap)/count;
-  charts(gw,d,hist,now).forEach((svg,i)=>add(margin+i%count*(gw+gap),y+Math.floor(i/count)*(248+gap),svg));
-  y+=(248+gap)*(4/count);
+  const plots=charts(gw,d,hist,now);if(!c.batteries.length)plots.splice(2,1);
+  plots.forEach((svg,i)=>add(margin+i%count*(gw+gap),y+Math.floor(i/count)*(248+gap),svg));
+  y+=(248+gap)*Math.ceil(plots.length/count);
   s+=txt(margin,y+4,small?"Gestrichelt = Prognose · Blass = vergangen":"Stundenmittel · Gestrichelt = Prognose · Blasse Balken = vergangene Stunden · Saldo vor Speicherladung",11.3,muted);
   y+=22;
  }else if(page===1){
@@ -893,6 +896,29 @@ function displayStates(card,now){
  card.model.held=held;
  return states
 }
+function welcome471(en,admin){
+ const t=(de,gb)=>en?gb:de;
+ const steps=[
+  ['site',t('Standort & Wetter','Site & weather'),t('Koordinaten bestätigen und Wetterabruf wählen.','Confirm coordinates and choose a weather source.')],
+  ['plant440',t('Dachflächen & Wechselrichter','Arrays & inverters'),t('Wechselrichter anlegen und Flächen zuordnen.','Add an inverter and link its arrays.')],
+  ['batteries',t('Speicher · optional','Storage · optional'),t('Kapazität, Ladezustand und Leistung wählen.','Select capacity, state of charge and power.')],
+  ['energy440',t('Erzeugung & Verbrauch','Generation & load'),t('Messwerte zuordnen und zentral speichern.','Assign meters and save the site.')]];
+ return '<section class="start471"><small>PV OPTIMIERER</small><h2>'+t('Willkommen beim PV Optimierer','Welcome to PV Optimierer')+'</h2><p>'+
+ (admin?t('Beginne mit dem Standort oder lade eine gesicherte Anlage. Alle Schritte findest du im selben Editor.','Start with your site or load a backup. All steps are in the same editor.'):t('Ein Administrator muss die Anlage zuerst einrichten.','An administrator must set up the site first.'))+'</p>'+
+ (admin?'<button class="primary471" data-plant="site">'+t('Einrichtung starten','Start setup')+'</button> <button data-plant="import">'+t('Konfiguration importieren','Import configuration')+'</button> ':'')+
+ '<button data-guide-jump="setup-0">'+t('How-to öffnen','Open guide')+'</button>'+
+ (admin?'<ol>'+steps.map(([key,title,desc])=>'<li><button data-plant="'+key+'">'+title+' →</button><small>'+desc+'</small></li>').join('')+
+ '<li><b>'+t('Plausibilität prüfen','Validate readings')+'</b><small>'+t('Nach dem Speichern unter Diagnose → Inbetriebnahmeassistent.','After saving, open Diagnostics → Setup assistant.')+'</small></li></ol>':'')+'</section>';
+}
+function learning471(m,admin){
+ const start=days(m.now)[0][0];
+ const n=new Set([...m.hist.values()].filter(r=>ok(r.house)&&r.t<start&&r.t>=start-42*DAY).map(r=>r.h)).size;
+ if(n>=24)return '';
+ const t=(a,b)=>m.en?b:a;
+ return '<article><b>'+t('Verbrauchsprofil im Aufbau','Building load profile')+' · '+n+'/24 h</b><progress style="width:100%;accent-color:#54dfb4" value="'+n+'" max="24"></progress><small>'+
+ t('Je Tagesstunde werden mindestens 45 Messminuten benötigt. Die Auswertung erfolgt nach Stundenende.','Each hour needs 45 recorded minutes. Evaluation follows the end of the hour.')+'</small>'+
+ (admin?'<button data-plant="check">'+t('Inbetriebnahmeassistent öffnen','Open setup assistant')+'</button>':'')+'</article>';
+}
 class PVCard extends HTMLElement {
  static getConfigElement(){return document.createElement(TAG+"-editor")}
  static getStubConfig(){return {weather:true,mode:"roof"}}
@@ -931,6 +957,14 @@ class PVCard extends HTMLElement {
   const toolbar=document.createElement('div');
   toolbar.style.cssText='display:flex;align-items:center;justify-content:space-between';
   this.nav.style.scrollMarginTop='80px';this.nav.before(toolbar);toolbar.append(this.nav,this.helpButton);
+  this.editPlant=document.createElement('button');
+  this.editPlant.type='button';this.editPlant.hidden=true;
+  this.editPlant.style.cssText='margin:6px 10px 6px auto;cursor:pointer;background:#15413e;color:#a6f5dd;border:1px solid #388577;padding:9px 13px;border-radius:9px;font-weight:600';
+  this.editPlant.onclick=()=>this.openPlant(this.serverWeather?.plant?'':'site');
+  toolbar.style.flexWrap='wrap';this.helpButton.before(this.editPlant);
+  this.pickPlant=document.createElement('input');this.pickPlant.type='file';this.pickPlant.accept='.json';this.pickPlant.hidden=true;
+  this.pickPlant.onchange=()=>{const f=this.pickPlant.files[0];this.pickPlant.value='';if(f)this.openPlant('',f)};
+  toolbar.append(this.pickPlant);
   this.diag=this.shadowRoot.querySelector(".diagnostics");
   this.diag.addEventListener("toggle",()=>this.renderDiag());
   this.diag.querySelector("button").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(this.diag.querySelector("pre").textContent);this.diag.querySelector("button").textContent="Kopiert"}catch(e){this.diag.querySelector("button").textContent="Kopieren nicht verfügbar"}});
@@ -940,6 +974,46 @@ class PVCard extends HTMLElement {
   const d=this.serverWeather||{},stamp=t=>t?new Date(t*1000).toLocaleString("de-DE"):"–";
   this.diag.querySelector(".diagstatus").textContent="Server · Letzter Erfolg: "+stamp(d.updated)+" | Letzter Versuch: "+stamp(d.attempt)+" | Ausfall seit: "+stamp(d.failed_since)+" | Nächster Abruf: "+stamp(d.next);
   this.diag.querySelector("pre").textContent=(d.logs||[]).slice().reverse().map(r=>new Date(r.time).toLocaleString("de-DE")+" ["+r.level+"] "+r.message).join("\n");
+ }
+ openPlant(section='site',file=null){
+  if(!this.ha?.user?.is_admin||this.inlineEditor)return;
+  const en=this.model.en,editor=document.createElement(TAG+'-editor');
+  const box=document.createElement('section');
+  box.style.cssText='max-width:980px;margin:auto;background:var(--card-background-color,#fff);color:var(--primary-text-color,#202c3b);padding:12px;border-radius:12px;scroll-margin-top:72px';
+  box.innerHTML='<header style="display:flex;align-items:center;justify-content:space-between;font:600 16px system-ui"><span></span><button type="button" style="cursor:pointer;padding:9px;border-radius:8px"></button></header>';
+  box.querySelector('span').textContent=en?'Edit PV system':'Anlage bearbeiten';
+  const close=box.querySelector('button');
+  close.textContent=en?'Close':'Schließen';
+  this.inlineEditor=editor;
+  editor.direct=true;
+  editor.open=section;
+  editor.initialFile=file;
+  const card=this.shadowRoot.querySelector('ha-card');
+  card.hidden=true;card.style.display='none';
+  box.append(editor);card.after(box);
+  const finish=(force=false)=>{
+   if(!force&&editor.busy)return;
+   if(!force&&editor.baseline&&editor.baseline!==JSON.stringify(editor.a)&&
+      !confirm(en?'Discard unsaved changes?':'Ungespeicherte Änderungen verwerfen?'))return;
+   this.inlineEditor=null;this.closePlant=null;box.remove();card.hidden=false;card.style.display='';
+   this.editPlant.focus({preventScroll:true});this.nav.scrollIntoView({block:'nearest'});
+  };
+  this.closePlant=finish;
+  close.onclick=()=>finish();
+  editor.addEventListener('config-changed',ev=>{
+   ev.stopPropagation();
+   if(this.inlineEditor!==editor||!editor.d?.plant||!this.ha.user?.is_admin)return;
+   finish(true);
+   this.ui.page=0;
+   // Replace the model to invalidate outstanding reads from before the save.
+   this.last=null;this.metBusy=false;this.histBusy=false;
+   this.setConfig(this.rawConfig);
+   this.serverWeather={plant:editor.d.plant,revision:editor.d.revision};
+   this.c=this.model.c=runtime(editor.d.plant,this.ha);
+   this.tick(false);
+  });
+  editor.setConfig(this.rawConfig);editor.hass=this.ha;
+  box.scrollIntoView({block:'start'});close.focus({preventScroll:true});
  }
  jumpToHelp(key){
   if(this.ui.page!==4){this.ui.page=4;this.draw()}
@@ -952,6 +1026,16 @@ class PVCard extends HTMLElement {
  async command(ev){
   if(ev.target.closest?.('[data-database]')?.hasAttribute?.('data-database'))return;
   const button=ev.target.closest?.('button');
+  const dest=button?.closest?.('[data-plant]')?.dataset.plant;
+  if(dest&&this.ha?.user?.is_admin){
+   if(dest==='import')this.pickPlant.click();
+   else if(dest==='check'){
+    this.ui.page=5;this.draw();this.metTime=0;this.tick(false);
+    const panel=this.el.querySelector('.commission');
+    if(panel){panel.open=true;panel.scrollIntoView({block:'nearest'})}
+   }else this.openPlant(dest);
+   return
+  }
   if(button?.dataset.assist!==undefined){
    const step=Number(button.dataset.assist);
    if(Number.isInteger(step)&&step>=0&&step<4){this.assistStep=step;this.draw()}
@@ -1067,10 +1151,13 @@ class PVCard extends HTMLElement {
   this.tick(true);
  }
  set hass(hass){
+  if(this.inlineEditor&&(!hass.user?.is_admin||hass.user.id!==this.ha?.user?.id))this.closePlant(true);
   this.ha=hass;
+  if(this.editPlant)this.editPlant.hidden=!hass.user?.is_admin;
+  if(this.inlineEditor)this.inlineEditor.hass=hass;
   if(hass.config.time_zone&&local.resolvedOptions().timeZone!==hass.config.time_zone)local=new Intl.DateTimeFormat("sv-SE",{timeZone:hass.config.time_zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
   if(this.pending||!this.isConnected||!this.c)return;
-  const key=language(this.rawConfig,hass)+"|"+measurements(this.c).map(r=>r[1]).map(id=>hass.states[id]?.state+"|"+hass.states[id]?.attributes?.unit_of_measurement).join(",");
+  const key=language(this.rawConfig,hass)+"|"+!!hass.user?.is_admin+"|"+measurements(this.c).map(r=>r[1]).map(id=>hass.states[id]?.state+"|"+hass.states[id]?.attributes?.unit_of_measurement).join(",");
   if(this.old===key&&this.model?.v)return;
   this.old=key;this.pending=setTimeout(()=>{this.pending=null;this.tick(false)},350);
  }
@@ -1139,13 +1226,21 @@ class PVCard extends HTMLElement {
   this.helpButton.title=(m.en?'Help for ':'Hilfe zu ')+this.nav.querySelectorAll('button')[page].textContent;
   this.helpButton.setAttribute('aria-label',this.helpButton.title);
   }
+  const admin=!!this.ha.user?.is_admin;
+  this.editPlant.textContent=m.en?'⚙ Edit PV system':'⚙ Anlage bearbeiten';
+  this.editPlant.hidden=!admin;
   const opened=[...this.el.querySelectorAll('details[open]')].map(e=>e.dataset.detail);
-  let html=page<4?screen(this.clientWidth,m,this.ui):'',extra='';
-  if(page===0){
+  const fresh=page===0&&d.plant===null&&!this.c.planes.length&&!this.c.pv.length&&!this.c.batteries.length;
+  const loading=page===0&&!this.serverWeather&&!this.serverError&&!this.c.planes.length&&!this.c.pv.length;
+  let html=page<4&&!fresh&&!loading?screen(this.clientWidth,m,this.ui):'',extra='';
+  if(loading)extra='PV Optimierer …';
+  else if(fresh)extra=welcome471(m.en,admin);
+  else if(page===0){
     const best=planning(m,this.ui.n);
     extra='<article><small>Geräteplanung · nach Speicherreserve · '+this.ui.n+' h</small><b>'+(best?datum(best.t)+' · '+clock(best.t)+' – '+clock(best.t+this.ui.n*H)+' · '+energy(best.amount):best===false?'Kein freies Fenster':'Daten unvollständig')+'</b><small>Schätzung für flexible Lasten · Speicher in Profilreihenfolge</small></article>';
   }
-  if(page===0)extra+=batteryView4(m);
+  if(page===0&&!loading&&!fresh)extra=learning471(m,admin)+extra+batteryView4(m);
+  if(page===0&&d.version&&d.version!=='4.7.1')extra='<p class="warn">'+(m.en?'Card and backend versions differ. Reload the page.':'Karte und Backend haben unterschiedliche Versionen. Bitte die Seite neu laden.')+'</p>'+extra;
   if(page===1)extra=arrayCards(this,m);
   if(page===3)html=theme+'<div class="more">'+fortnight(m)+archiveView(d,m.en,m.hist)+'</div>'+html;
   if(page===4){
@@ -1363,6 +1458,12 @@ const extrasCSS=`
 .terminal input[type=search]{flex:1;min-width:140px;cursor:text}.terminal input{accent-color:#58d7af}
 .lines{height:clamp(240px,38vh,510px);overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid #263648;margin-top:12px;padding:9px 0}
 .lines div{padding:3px 4px}.lines div:hover{background:#152334}.l-debug{color:#86b9e8}.l-warning{color:#ffd172}.l-error{color:#ff8585}
+.start471{max-width:780px;margin:12px auto;padding:clamp(16px,4vw,36px);background:linear-gradient(130deg,#193c49,#142132 62%);border:1px solid #365669;border-radius:18px}
+.start471 h2{font-size:clamp(22px,4vw,32px);line-height:1.2;margin:8px 0}
+.start471>small{color:#65dfbd;letter-spacing:2px}.start471 button{min-height:42px}
+.start471 button.primary471{background:#65dfbd;color:#102637;font-weight:700}
+.start471 ol{padding-left:22px;margin-top:22px}.start471 li{padding:10px 0;border-top:1px solid #395162}
+.start471 li::marker{color:#65dfbd}.start471 li button{margin:0;padding:0;border:0;background:transparent;text-align:left;font-weight:bold;color:white}
 .commission{background:#152535;border:1px solid #335064;border-radius:12px;padding:12px;margin:10px 0}
 .commission summary{cursor:pointer;font-size:16px;font-weight:650}
 .commission .checksteps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
@@ -1405,8 +1506,8 @@ const extrasCSS=`
 function guide(en){
  const chapters=[
  ['mdi:map-marker-outline','Einrichtung & Sprache','Setup & language',
- 'Dashboard bearbeiten → PV Optimierer → Bearbeiten. Für die Anlage brauchst du Administratorrechte. Wähle die Sprache der Karte oder übernimm die Profilsprache. Die ausführliche Hilfe ist auf Deutsch und Englisch verfügbar. Speichere die Karte.|Unter Standort & Wetter den HA-Standort übernehmen oder eigene Koordinaten wählen. Open-Meteo aktivieren. Wenn du eigene Koordinaten verwendest, kontrolliere die Standortquelle.|Speichern & synchronisieren schreibt die Anlage sofort ins Backend. Nach der Bestätigung zusätzlich in Home Assistant speichern. Abbrechen im HA-Dialog nimmt eine bereits bestätigte Änderung nicht zurück.',
- 'Edit dashboard → PV Optimierer → Edit. Plant settings require administrator access. Choose a card language or use your profile language. The full guide is available in English and German. Save the card.|Under Site & weather, use the HA location or select custom coordinates. Enable Open-Meteo. Check the location source when using custom coordinates.|Save & sync writes the plant configuration immediately. After confirmation, save the card in Home Assistant. Cancelling the HA dialog cannot undo a confirmed change.'],
+ 'Öffne „Anlage bearbeiten“ mit einem Administratorkonto. Für die Kartensprache nutze den HA-Karteneditor. Wähle die Sprache der Karte oder übernimm die Profilsprache. Die ausführliche Hilfe ist auf Deutsch und Englisch verfügbar. Speichere die Karte.|Unter Standort & Wetter den HA-Standort übernehmen oder eigene Koordinaten wählen. Open-Meteo aktivieren. Wenn du eigene Koordinaten verwendest, kontrolliere die Standortquelle.|Speichern & synchronisieren schreibt die Anlage sofort ins Backend. Nur beim Bearbeiten über den HA-Karteneditor anschließend auch die Karte speichern. Abbrechen im HA-Dialog nimmt eine bereits bestätigte Änderung nicht zurück.',
+ 'Select Edit PV system as an administrator. For language options use the HA card editor. Choose a card language or use your profile language. The full guide is available in English and German. Save the card.|Under Site & weather, use the HA location or select custom coordinates. Enable Open-Meteo. Check the location source when using custom coordinates.|Save & sync writes the plant configuration immediately. Only the HA card editor requires a separate card save. Cancelling the HA dialog cannot undo a confirmed change.'],
  ['mdi:solar-panel','Teilflächen & Wechselrichter','Arrays & inverters',
  'Unter Meine PV-Anlage kannst du mit einem Wechselrichter beginnen. Wähle eine vorhandene Fläche oder lege eine neue an. Trage je Zuordnung die tatsächlich angeschlossenen kWp ein. Wenn ein Sensor mehrere Wechselrichter zusammen misst, ordne ihnen dieselbe PV-Quelle zu. Ein Hybridgerät ohne PV kann ohne Fläche bleiben.|Du kannst zwischen Wechselrichtern und Teilflächen wechseln. Änderungen an Ausrichtung und Schatten einer gemeinsamen Fläche gelten für alle zugeordneten Geräte. Für abweichende Verschattung eine Kopie anlegen und die betroffenen kWp neu zuordnen.|Lege eine Fläche je Ausrichtung oder separat gemessenem String an. Der Azimut läuft von Nord 0° über Ost 90° und Süd 180° bis West 270°. Die Neigung zählt ab der Horizontalen.|Lege einen Wechselrichter an und trage sein AC-Limit in kW ein. Verteile die Modulleistung in kWp auf die angeschlossenen Flächen. Beispiel für einen Mikrowechselrichter mit Ost und West – je 0,45 kWp bei zusammen 0,8 kW AC-Limit.|DC1 und DC2 als eigene Strings anlegen, den MPPT benennen und dem gemeinsamen Hybridwechselrichter zuordnen. Dessen AC-Limit gilt einmal. Ein deaktivierter oder unverbundener Teil bleibt außerhalb der Prognose.',
  'Start with an inverter under My PV system. Select an existing array or create one. Allocate the connected kWp per link. Reuse one PV source for all inverters covered by the same meter. Battery-only hybrids can skip arrays.|Switch between inverter and array views. Orientation and shading changes affect all linked devices. Copy an array and reassign capacity for different shading.|Create one array per orientation or separately metered string. Azimuth runs clockwise from north 0° through east 90° and south 180° to west 270°. Tilt is measured from horizontal.|Add an inverter and enter its AC power limit in kW. Allocate the module capacity in kWp to each array. Example for an east/west microinverter — 0.45 kWp per side sharing a 0.8 kW AC limit.|Create separate strings for DC1 and DC2, identify each MPPT and assign both to the same hybrid inverter. Its AC limit applies once. Disabled or unconnected arrays are excluded.'],
@@ -1529,7 +1630,7 @@ function guide(en){
  +topic(['mdi:swap-horizontal','Nur Netzleistung vorhanden? Bezug und Einspeisung trennen','Signed grid power only? Split import and export',
  'Für die Live-Bilanz reicht der vorzeichenbehaftete Sensor. Fehlen Energiezähler, erstelle für die Tageswerte zwei Template-Sensoren mit Geräteklasse Leistung, Einheit W und Zustandsklasse Messwert.|Die Beispiele unten erwarten W und positiven Bezug. Erste Vorlage für Bezug, zweite für Einspeisung. Bei umgekehrtem Vorzeichen beide Vorlagen tauschen. Ersetze die Beispiel-ID in beiden Vorlagen.|Je Richtung einen eigenen Integral-Helfer und anschließend einen täglichen Verbrauchszähler wie oben anlegen. Echte Energiezähler des Stromzählers sind vorzuziehen.',
  'In Meters → Grid connection, select one signed sensor or separate power meters. Default polarity is positive import and negative export for signed meters. Enable positive export for reversed polarity. For separate meters tick only negative directions. The idle direction must report zero. Check the preview. Inactive assignments are retained. Diagnostics → Grid connection · 24 h shows each direction. Half an hour at +1 kW and half at −1 kW gives 0.5 kWh each way and zero net. If energy counters are missing, create two template sensors with device class Power, unit W and state class Measurement.|The templates below expect W and positive import. Use the first for import and the second for export. Swap them for negative import. Replace the example ID in both.|Create a separate integral and then a daily utility meter for each direction as above. Prefer native energy counters when available.'],55).replace('</details>',[1,-1].map(sign=>'<b>'+text(sign===1?'Bezug':'Einspeisung',sign===1?'Import':'Export')+'</b><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc("{% set w = states('sensor.grid_power') | float(none) %}\n{{ [0, "+sign+" * w] | max if w is not none else none }}")+'</pre>').join('')+'</details>')+
- '<p>'+text('Nach der Zuordnung „Speichern & synchronisieren“ und die HA-Karte speichern. Unter Diagnose → Sensoren Einheiten und Vorzeichen prüfen.','After assignment use Save & sync and save the HA card. Check units and signs under Diagnostics → Sensors.')+'</p></section>';
+ '<p>'+text('Nach der Zuordnung „Speichern & synchronisieren“ wählen. Unter Diagnose → Sensoren Einheiten und Vorzeichen prüfen.','After assignment use Save & sync. Check units and signs under Diagnostics → Sensors.')+'</p></section>';
  const legend='<h4>'+text('PV-Fenster · Farben und Auswahl','PV window · Colours and selection')+'</h4>'+[
  ['#54dfb4','Grün · Die PV liefert mehr als das Haus braucht. Der grüne Rahmen markiert den höchsten Überschuss über die gewählte Dauer.','Green · PV exceeds home demand. The green outline marks the highest surplus over the chosen duration.'],
  ['#463946','Rosa · Der Hausbedarf ist mindestens so hoch wie die PV-Erzeugung. Bei Gleichstand ist der Restbedarf null.','Pink · PV is below or equal to home demand. At break-even the deficit is zero.'],
@@ -1546,7 +1647,7 @@ function guide(en){
  };
  return '<section class="guide"><header><small>PV OPTIMIERER</small><h2>'+text('Hilfe zur PV-Prognose','PV forecast guide')+'</h2><div class="guide-links">'+
   ['setup-0','setup-50','tab-0','setup-7'].map((k,j)=>'<button type="button" data-guide-jump="'+k+'">'+(en?['First steps','Sensors & helpers','Dashboard','How learning works']:['Erste Schritte','Sensoren & Helfer','Dashboard','So funktioniert das Lernen'])[j]+' ↓</button>').join('')+
-  '</div></header><section class="helpbox setup"><h3><ha-icon icon="mdi:cog-outline"></ha-icon>'+text('Prognose einrichten','Set up forecasts')+'</h3><p>'+text('Öffne in Home Assistant das Dashboard und wähle „Dashboard bearbeiten“. Bearbeite dort die Karte oder die Dashboard-Strategie „PV Optimierer“.','Open the dashboard in Home Assistant and choose Edit dashboard. Edit the PV Optimierer card or dashboard strategy.')+'</p>'+
+  '</div></header><section class="helpbox setup"><h3><ha-icon icon="mdi:cog-outline"></ha-icon>'+text('Prognose einrichten','Set up forecasts')+'</h3><p>'+text('Als Administrator oben „Anlage bearbeiten“ oder beim ersten Start „Einrichtung starten“ wählen. „Speichern & synchronisieren“ übernimmt das zentrale Profil direkt. Die Kartensprache bleibt im Home-Assistant-Karteneditor einstellbar.','As administrator select Edit PV system or Start setup. Save & sync applies the central profile directly. Card language remains in the Home Assistant card editor.')+'</p>'+
   chapters.map(topic).join('')+topic(['mdi:battery-sync','Netzladung und Live-Daten','Grid charging and live data',
 'Die Diagnose zeigt mögliche BMS-Läufe bei hohem Netzbezug, geringer PV-Leistung, Ladung und steigendem SOC. Erforderlich sind Netz-, PV-, Speicherleistung und SOC. Das gilt auch für AC-Speicher. Geplante Netzladungen können ähnlich aussehen. Pausen bis 45 Minuten gehören zum selben Lauf. Betroffene Stunden werden beim Lernen ausgelassen. Die Messwerte bleiben erhalten.|Bei kurzen Aussetzern bleibt der letzte gültige Wert bis zu zehn Sekunden sichtbar. Die Diagnose zeigt längere Ausfälle. Der Wetterabruf wartet bei belegter Datenbank. Als Admin kannst du ihn unter Diagnose erneut starten. HTTP-429-Pausen bleiben aktiv.',
 'Diagnostics shows possible BMS cycles when high grid import coincides with low PV, charging and rising SOC. Requires grid, PV, battery power and SOC, including for AC batteries. Scheduled charging can look similar. Pauses up to 45 minutes belong to one cycle. Affected hours are skipped for learning. Measurements are preserved.|The last valid reading stays visible for up to ten seconds during outages. Weather updates wait for background jobs. Admins can request a refresh in Diagnostics. HTTP 429 pauses still apply.'],66)+topic(['mdi:history','Historie, Wetter und Schnee','History, weather and snow',
@@ -1554,8 +1655,8 @@ function guide(en){
 'The same array has one shared active flag in both views. The inverter has its own active flag. A hybrid can operate without active arrays. For standalone AC storage leave inverter empty, clear hybrid inclusion and check the home helper.|Manage revisions compares two saved profiles. Removing a restore point retains technical history. Diagnostics → SQLite → History shows eligible comparisons. Select a day for hourly curves. Missing data stays missing.|Enable GTI cloud adjustment under Forecast. Weather & snow sets limits and lookback. Ground snow and ten minutes of low positive output may trigger a conservative estimate. Module cover is uncertain. Under Arrays set an immediate loss for 1–168 hours or −1 to cancel.|Tables → soc stores percentages. Select an outlook timestamp to download an hourly 48 h snapshot. Background estimates use direct SQLite home measurements and may be incomplete.'],61)+topic(['mdi:database-search','SQLite · Live-Browser & Sicherung','SQLite · Live browser & backup',
   'Unter Diagnose zeigt Aufzeichnung die erfassten Minuten. Eine gültige Stunde braucht mindestens 45 Messminuten. Ein unveränderter Wert kann mehrfach erfasst werden.|Als Administrator unter Tabellen zwischen power (Leistung in kW), state (gespeicherte Daten als Baum) und growth (Dateigröße) wechseln. Eigene Zeitbereiche in UTC eingeben. Live aktualisiert die Ansicht. CSV und JSON exportieren die sichtbare Seite.|Die Datenanalyse schätzt Energie aus vorhandenen Minuten. Lücken und konstante Werte prüfen. Unter Wartung die Integrität prüfen und die vollständige SQLite-Kopie privat sichern. Teilauszüge ersetzen keine Komplettsicherung.',
   'Recording shows captured minutes. A valid hour requires at least 45 minutes. Unchanged values can be sampled repeatedly.|As an administrator, open Tables to inspect power (kW), state (stored data tree) and growth (file size). Enter custom ranges in UTC. Live refreshes the view. CSV and JSON export the current page.|Analysis estimates energy from recorded minutes. Check gaps and constant values. Use Maintenance to check integrity and keep a private full SQLite snapshot. Partial exports cannot replace a full backup.'],60)+topic(['mdi:weather-night','PV-Erzeugungsquellen · PV-Ruhemodus einrichten','PV generation sources · Set up PV idle mode',
- 'Karte bearbeiten → PV-Erzeugungsquellen. Verwende pro Messgruppe einen Namen und reine PV-Leistung. Wähle einen Summenzähler oder die Einzelgeräte. Markiere für das Lernen nur vollständig erfasste Wechselrichter. Deaktiviere die Summenoption für reine Vergleichsmessungen.|Beispiel mit zwei Quellen. Einen reinen PV-Wechselrichter als AC-Quelle wählen. Ruhemodus nur aktivieren, wenn der Sensor nach einer Meldung von 0 W pausiert. DC1 und DC2 als zweite Quelle mit Messseite DC wählen. „DC in AC-Äquivalent umrechnen“ aktivieren. Bei 3 % werden aus 1.000 W DC geschätzte 970 W AC. Das ist keine Messung der tatsächlichen AC-Abgabe bei direkter Batterieladung. Keine zweite Verlustkorrektur am AC-Sensor vornehmen. Wenn ihr Ertrag im Hybrid-AC enthalten ist, den entsprechenden Haken setzen. Das verhindert erneutes Addieren in der Hausbilanz. Tageszähler je Quelle auf derselben Messseite wählen oder einen gemeinsamen Tageszähler unter Messwerte eintragen.|Netz, Haus, Batterieleistung und Hybrid-AC mit Speicheranteil auslassen. Speichern & synchronisieren und anschließend die Karte in Home Assistant speichern.|Unter Diagnose → Sensorzeiten erscheint Ruhemodus bei 0 W und Sonnenhöhe bis 2° oder Globalstrahlung bis 15 W/m². Bei fehlenden Daten oder veralteter positiver Leistung bleibt die Warnung aktiv. Eine unterbrochene Verbindung bei unveränderten 0 W ist nachts nicht erkennbar.',
- 'Edit card → PV generation sources. Name each group and select PV-only power. Use a total or individual meters. Link fully covered inverters for learning. Exclude comparison meters from the total.|Example with two sources. Use AC for a PV-only inverter. Enable idle mode only if it stops reporting after sending zero watts. Group DC1 and DC2, select DC and enable “Convert DC to AC equivalent”. At 3%, 1,000 W DC becomes an estimated 970 W AC. This does not measure AC output during direct battery charging. Leave AC meters unadjusted. If their output is included in net hybrid AC, tick that option to avoid counting it twice in home load. Select daily counters on the same side or override them with a site counter under Meters.|Leave grid, home, battery and hybrid AC meters unchecked. Save & sync, then save the card in Home Assistant.|Diagnostics → Sensor timing shows Idle for 0 W at solar elevation up to 2° or GHI up to 15 W/m². Missing or stale positive readings still trigger warnings. A connection loss at a steady zero cannot be detected during idle time.'],42)+topic(['mdi:battery','48 Stunden & Verbrauch','48 hours & demand','SQLite sammelt jede Minute Leistungswerte. 45 Minuten reichen für ein Stundenmittel. Ergänzend dienen Recorder, AC-Bilanz und Differenzen des Tageszählers. n zeigt vergleichbare Stunden früherer Tage. Unter drei Werten ist die Schätzung vorläufig.|Auf breiten Karten steht die Kurve links, Speicher & Netz rechts. Auf schmalen Karten stehen sie untereinander. Öffne Stundenbilanz und scrolle in der Tabelle. Die blaue Linie zeigt den Ladezustand, die goldene Linie das gewichtete SOC-Minimum. Netzbezug und Einspeisung stehen getrennt in der Stundenbilanz. Lücken stoppen die Simulation. Keine Gerätesteuerung.','SQLite samples power every minute. Hourly averages require 45 samples. Recorder, AC balance and daily meter differences fill gaps. n counts historical hours. Estimates below three samples are preliminary.|On wide cards the plot sits on the left and Storage & grid on the right. Narrow cards stack both panels. Expand Hourly balance and scroll within the table. Blue shows SOC, gold the weighted floor. Import and export are separate. Missing values stop simulation. No device control.'],41)+'</section>'+helperGuide+'<section class="helpbox manual"><h3><ha-icon icon="mdi:tab"></ha-icon>'+text('Dashboard verwenden','Use the dashboard')+'</h3><p>'+text('Wähle einen Reiter, um seine Werte, Einstellungen und Beispiele zu sehen.','Choose a tab to explore its readings, settings and examples.')+'</p>'+
+ 'Karte bearbeiten → PV-Erzeugungsquellen. Verwende pro Messgruppe einen Namen und reine PV-Leistung. Wähle einen Summenzähler oder die Einzelgeräte. Markiere für das Lernen nur vollständig erfasste Wechselrichter. Deaktiviere die Summenoption für reine Vergleichsmessungen.|Beispiel mit zwei Quellen. Einen reinen PV-Wechselrichter als AC-Quelle wählen. Ruhemodus nur aktivieren, wenn der Sensor nach einer Meldung von 0 W pausiert. DC1 und DC2 als zweite Quelle mit Messseite DC wählen. „DC in AC-Äquivalent umrechnen“ aktivieren. Bei 3 % werden aus 1.000 W DC geschätzte 970 W AC. Das ist keine Messung der tatsächlichen AC-Abgabe bei direkter Batterieladung. Keine zweite Verlustkorrektur am AC-Sensor vornehmen. Wenn ihr Ertrag im Hybrid-AC enthalten ist, den entsprechenden Haken setzen. Das verhindert erneutes Addieren in der Hausbilanz. Tageszähler je Quelle auf derselben Messseite wählen oder einen gemeinsamen Tageszähler unter Messwerte eintragen.|Netz, Haus, Batterieleistung und Hybrid-AC mit Speicheranteil auslassen. Speichern & synchronisieren wählen.|Unter Diagnose → Sensorzeiten erscheint Ruhemodus bei 0 W und Sonnenhöhe bis 2° oder Globalstrahlung bis 15 W/m². Bei fehlenden Daten oder veralteter positiver Leistung bleibt die Warnung aktiv. Eine unterbrochene Verbindung bei unveränderten 0 W ist nachts nicht erkennbar.',
+ 'Edit card → PV generation sources. Name each group and select PV-only power. Use a total or individual meters. Link fully covered inverters for learning. Exclude comparison meters from the total.|Example with two sources. Use AC for a PV-only inverter. Enable idle mode only if it stops reporting after sending zero watts. Group DC1 and DC2, select DC and enable “Convert DC to AC equivalent”. At 3%, 1,000 W DC becomes an estimated 970 W AC. This does not measure AC output during direct battery charging. Leave AC meters unadjusted. If their output is included in net hybrid AC, tick that option to avoid counting it twice in home load. Select daily counters on the same side or override them with a site counter under Meters.|Leave grid, home, battery and hybrid AC meters unchecked. Select Save & sync.|Diagnostics → Sensor timing shows Idle for 0 W at solar elevation up to 2° or GHI up to 15 W/m². Missing or stale positive readings still trigger warnings. A connection loss at a steady zero cannot be detected during idle time.'],42)+topic(['mdi:battery','48 Stunden & Verbrauch','48 hours & demand','SQLite sammelt jede Minute Leistungswerte. 45 Minuten reichen für ein Stundenmittel. Ergänzend dienen Recorder, AC-Bilanz und Differenzen des Tageszählers. n zeigt vergleichbare Stunden früherer Tage. Unter drei Werten ist die Schätzung vorläufig.|Auf breiten Karten steht die Kurve links, Speicher & Netz rechts. Auf schmalen Karten stehen sie untereinander. Öffne Stundenbilanz und scrolle in der Tabelle. Die blaue Linie zeigt den Ladezustand, die goldene Linie das gewichtete SOC-Minimum. Netzbezug und Einspeisung stehen getrennt in der Stundenbilanz. Lücken stoppen die Simulation. Keine Gerätesteuerung.','SQLite samples power every minute. Hourly averages require 45 samples. Recorder, AC balance and daily meter differences fill gaps. n counts historical hours. Estimates below three samples are preliminary.|On wide cards the plot sits on the left and Storage & grid on the right. Narrow cards stack both panels. Expand Hourly balance and scroll within the table. Blue shows SOC, gold the weighted floor. Import and export are separate. Missing values stop simulation. No device control.'],41)+'</section>'+helperGuide+'<section class="helpbox manual"><h3><ha-icon icon="mdi:tab"></ha-icon>'+text('Dashboard verwenden','Use the dashboard')+'</h3><p>'+text('Wähle einen Reiter, um seine Werte, Einstellungen und Beispiele zu sehen.','Choose a tab to explore its readings, settings and examples.')+'</p>'+
   tabs.map(page).join('')+'</section><section class="helpbox"><h3><ha-icon icon="mdi:chart-bell-curve"></ha-icon>'+text('So funktioniert das Lernen','How learning works')+'</h3>'+learnTopics.map((topicData,i)=>topic(topicData,i+7)).join('')+'</section></section>';
 }
 
@@ -1901,7 +2002,7 @@ function dbMount(card,m){
 function databaseView(m,d){
  const t=(de,en)=>m.en?en:de,db=d.database;
  const heading='<h3>SQLite · '+t('Datenbank & Aufzeichnung','Database & recording')+'</h3>';
- if(!db)return heading+'<small>'+t('Warte auf Backend 4.7.1b2 …','Waiting for backend 4.7.1b2 …')+'</small>';
+ if(!db)return heading+'<small>'+t('Warte auf Backend 4.7.1 …','Waiting for backend 4.7.1 …')+'</small>';
  if(db.error)return heading+'<p class="warn">'+t('Lesefehler','Read failed')+' · '+esc(db.error)+'</p>';
  const w=db.write||{},now=Date.now()/1000,stamp5=x=>stamp(x,m.en);
  const bytes=n=>n>=1073741824?fmt(n/1073741824,2)+' GiB':n>=1048576?fmt(n/1048576,2)+' MiB':fmt(n/1024,1)+' KiB';
@@ -2105,9 +2206,13 @@ class PVEditor extends HTMLElement {
   this.started=true;this.shadowRoot.textContent="PV Optimierer · …";
   try{
    this.d=await rpc(this.h,"edit");this.a=structuredClone(this.d.plant)||migrate(this.raw,this.h);
-   locale=this.T('de-DE','en-GB');this.message=this.d.synced?"✓ "+stamp(this.d.synced/1000):"Migration · "+this.a.planes.length;
-   this.render()
-  }catch(e){this.shadowRoot.textContent=e.message||"Backend 4.7.1b2?";this.started=false}
+   locale=this.T('de-DE','en-GB');this.message=this.d.synced?"✓ "+stamp(this.d.synced/1000):this.T('Neue Anlage · Entwurf','New site · draft');
+   this.render();
+   if(this.direct){
+    this.baseline=JSON.stringify(this.a);
+    if(this.initialFile)await this.import(this.initialFile);
+   }
+  }catch(e){this.shadowRoot.textContent=e.message||"Backend 4.7.1?";this.started=false}finally{this.initialFile=null}
  }
  edit(el){
   const path=el.dataset.path,keys=path.split('.'),k=keys.pop(),obj=keys.reduce((x,k)=>k==="port"?(x.port??={}):x[k],this.a);
@@ -2179,7 +2284,7 @@ class PVEditor extends HTMLElement {
    status.innerHTML=[[(c.weather&&ok(c.lat)&&ok(c.lon))?'✓':'○',t('Standort & Wetter','Site & weather')],[c.inverters.length?'✓':'○',c.inverters.length+' '+t('Wechselrichter','Inverters')],[count&&count===active.length?'✓':'⚠',count+'/'+active.length+' '+t('Flächen zugeordnet','arrays linked')],[good?'✓':'⚠',sources.length+' '+t('PV-Quellen','PV sources')],[ok(flow.house)&&ok(flow.imp)&&ok(flow.exp)?'✓':'○',t('Haus & Netz','Home & grid')],['i',meters+'/'+count+' '+t('Flächensensoren','array meters')],['○',a.planes.length-active.length+' '+t('inaktive Flächen','inactive arrays')]].map(([x,y])=>'<span>'+x+' · '+esc(y)+'</span>').join('')
   }
   if(this.a.guide440){this.check();return}
-  this.shadowRoot.querySelector('.hero').innerHTML='<small>PV OPTIMIERER　/　4.7.1b2</small><h2><ha-icon icon="mdi:map-marker"></ha-icon> '+esc(c.location)+'</h2><small>'+fmt(c.lat,5)+'° · '+fmt(c.lon,5)+'°</small>'+grid([['PV',fmt(sum(c.planes.map(p=>p.kwp)),3)+' kWp'],[this.T('Flächen','Arrays'),c.planes.length],[this.T('Wechselrichter','Inverters'),c.inverters.length],[this.T('Speicher','Storage'),c.batteries.length+' · '+fmt(c.capacity,2)+' kWh']]);
+  this.shadowRoot.querySelector('.hero').innerHTML='<small>PV OPTIMIERER　/　4.7.1</small><h2><ha-icon icon="mdi:map-marker"></ha-icon> '+esc(c.location)+'</h2><small>'+fmt(c.lat,5)+'° · '+fmt(c.lon,5)+'°</small>'+grid([['PV',fmt(sum(c.planes.map(p=>p.kwp)),3)+' kWp'],[this.T('Flächen','Arrays'),c.planes.length],[this.T('Wechselrichter','Inverters'),c.inverters.length],[this.T('Speicher','Storage'),c.batteries.length+' · '+fmt(c.capacity,2)+' kWh']]);
   this.shadowRoot.querySelectorAll('[data-angle]').forEach(el=>{
     const p=this.a.planes[el.dataset.angle];
     el.innerHTML='<svg viewBox="0 0 300 105" width="100%"><g fill="currentColor" text-anchor="middle" font-size="11"><text x="60" y="12">N</text><text x="60" y="104">S</text><text x="12" y="59">W</text><text x="108" y="59">E</text><text x="215" y="101">'+fmt(p.tilt,0)+'°</text></g><circle cx="60" cy="55" r="34" stroke="currentColor" fill="none" opacity=".4"/><path transform="rotate('+(+p.azimuth||0)+' 60 55)" d="M60 21L50 74L60 66L70 74Z" fill="#e69f18"/><path d="M158 83H285" stroke="currentColor"/><path d="M171 80h75" transform="rotate(-'+(+p.tilt||0)+' 171 80)" stroke="#d99c27" stroke-width="8"/></svg>'
@@ -2362,7 +2467,7 @@ class PVEditor extends HTMLElement {
     return plant?body:group(k,title+' · '+a[k].length,body)
   }
   let html='<div class="hero"></div>'+wrap(btn('import','Import JSON'),btn('export','Export JSON'))+'<input hidden type="file" accept=".json">';
-  html+='<div class="status440" data-status440></div>'+group('general',t('Allgemein','General'),'<label>'+t('Sprache der Karte','Card language')+'<select data-lang="true">'+[['auto','Home Assistant'],['de','Deutsch'],['en','English'],["fr", "Français"],["es", "Español"],["it", "Italiano"],["nl", "Nederlands"],["pl", "Polski"],["pt", "Português"]].map(([k,l])=>'<option value="'+k+'" '+((this.raw.pv_language||'auto')===k?'selected':'')+'>'+l+'</option>').join('')+'</select></label>');
+  html+='<div class="status440" data-status440></div>';if(!this.direct)html+=group('general',t('Allgemein','General'),'<label>'+t('Sprache der Karte','Card language')+'<select data-lang="true">'+[['auto','Home Assistant'],['de','Deutsch'],['en','English'],["fr", "Français"],["es", "Español"],["it", "Italiano"],["nl", "Nederlands"],["pl", "Polski"],["pt", "Português"]].map(([k,l])=>'<option value="'+k+'" '+((this.raw.pv_language||'auto')===k?'selected':'')+'>'+l+'</option>').join('')+'</select></label>');
   html+=group('site',t('Standort & Wetter','Site & weather'),field('location',t('Ort','Site'))+field('location_source',t('Standortquelle','Location source'),[['ha','Home Assistant'],['profile',t('Eigene Koordinaten','Custom coordinates')]])+wrap(n('lat','Latitude'),n('lon','Longitude'))+check('weather','Open-Meteo')+check('gfs',t('GFS-Vergleich · ein zusätzlicher Abruf pro Archivabend','Compare GFS · one extra request per archive evening'))+'<p>'+t('Nur Standort und Winkel gehen an den Wetterdienst. Eigene Koordinaten gelten bei manueller Standortwahl.','Only site and angles go to the weather service. Coordinates apply in custom mode.')+'</p>');
   const arrays=section('planes',t('Teilfläche','Array'),(p,k,j)=>{
    p.months??=Array(12).fill(0);p.correct??=true;p.side??='AC';p.start??=0;p.end??=24;p.fromAz??=0;p.toAz??=360;p.height??=90;
