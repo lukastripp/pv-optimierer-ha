@@ -1,3 +1,10 @@
+## 4.7.0b1
+
+- Automatische Installation der Karte unter www/community/pv-optimierer, Registrierung der Ressource im Speichermodus und eigenes Dashboard in der Seitenleiste.
+- Bestehende Dashboards behalten Vorrang bei gleichem Titel oder Pfad. YAML-Ressourcen bleiben manuell verwaltet.
+- Herstellerneutrale Sensorhilfe in Deutsch und Englisch, Beispiele für unterschiedliche Speicheranschlüsse und Schnellcheck der Leistungsbilanz.
+- Vor dem Test sichern. Nach dem Update die Oberfläche vollständig neu laden. Hinweise in der README beachten.
+
 ## 4.6.1
 
 - Gemeinsame Installation von Integration und Dashboard-Karte über ein HACS-Repository.

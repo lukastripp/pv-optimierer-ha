@@ -39,3 +39,82 @@ for branch, channel, version in [('main','dev','4.7.0b1'),('dev','stable','4.7.0
         continue
     raise AssertionError((branch,channel,version))
 print('OK dev/stable release guards')
+
+from tempfile import TemporaryDirectory
+from custom_components.pv_optimizer import dashboard as dash
+class Missing(Exception): pass
+class Panels:
+    DATA_PANELS = "panels"
+    @staticmethod
+    def async_register_built_in_panel(hass, component, **kw):
+        assert component == 'lovelace'
+        hass.data['panels'][kw['frontend_url_path']] = kw
+    @staticmethod
+    def async_remove_panel(hass, slug):
+        hass.data['panels'].pop(slug)
+class Dashboard:
+    saved = {}
+    def __init__(self, hass, config):
+        self.config = config
+    async def async_load(self, force):
+        if self.config['id'] not in self.saved: raise Missing
+        return self.saved[self.config['id']]
+    async def async_save(self, config):
+        self.saved[self.config['id']] = config
+class YAML:
+    def __init__(self):
+        self.items = []
+    async def async_get_info(self): pass
+    def async_items(self): return self.items
+class Resources(YAML):
+    async def async_create_item(self, item):
+        self.items.append(dict(id=str(len(self.items)),type=item['res_type'],url=item['url']))
+    async def async_update_item(self, uid, item):
+        next(i for i in self.items if i['id']==uid).update(type=item['res_type'],url=item['url'])
+    async def async_delete_item(self, uid):
+        self.items.remove(next(i for i in self.items if i['id']==uid))
+sys.modules['homeassistant.components'].frontend=Panels
+sys.modules['homeassistant.components.lovelace.const']=NS(LOVELACE_DATA='ll', ConfigNotFound=Missing)
+sys.modules['homeassistant.components.lovelace.dashboard']=NS(LovelaceStorage=Dashboard)
+sys.modules['homeassistant.core']=NS(callback=lambda f:f)
+async def test_dashboard(path):
+    cleanups=[]
+    entry=NS(entry_id='unique',async_on_unload=cleanups.append)
+    resources=Resources()
+    ll=NS(dashboards={},resources=resources)
+    ha.config.path=lambda name:str(path/name)
+    ha.data={'ll':ll,'panels':{}}
+    async def install():
+        await dash.install(ha,entry,server.VERSION)
+    await install()
+    file=path/'www/community/pv-optimierer/pv-optimierer.js'
+    assert file.read_bytes()==(root/'frontend/pv-optimierer.js').read_bytes()
+    assert resources.items[0]['url'].startswith(dash.BUNDLE)
+    cfg=await ll.dashboards[dash.SLUG].async_load(False)
+    assert cfg['views'][0]['cards'][0]['type']=='custom:pv-optimierer'
+    cfg['title']='Custom'
+    cleanups.pop()()
+    assert not ll.dashboards and not ha.data['panels']
+    ha.data={'ll':ll,'panels':{}}
+    for url in ['/local/pv-optimierer.js?v=old','/local/other.js']:
+        await resources.async_create_item(dict(res_type='module',url=url))
+    file.write_bytes(b'/* PV Optimierer | Home Assistant Lovelace | old */')
+    await install()
+    await install()
+    assert file.read_bytes()==(root/'frontend/pv-optimierer.js').read_bytes()
+    assert [i['url'] for i in resources.items]==[dash.LOCAL+'?v='+server.VERSION,'/local/other.js']
+    assert (await ll.dashboards[dash.SLUG].async_load(False))['title']=='Custom'
+    assert len(cleanups)==1
+    cleanups.pop()()
+    ll.dashboards['my-site']=NS(config={'title':'PV Optimierer'})
+    await install()
+    assert not cleanups
+    file.write_bytes(b'custom')
+    try: dash.copy_card(path/'www')
+    except OSError: pass
+    else: raise AssertionError('custom file overwritten')
+    assert file.read_bytes()==b'custom'
+    assert not await dash.register_resource(YAML(),dash.LOCAL)
+with TemporaryDirectory() as base:
+    asyncio.run(test_dashboard(Path(base)))
+print('OK clean install, upgrade, duplicate removal, preserved dashboard, YAML and custom file')

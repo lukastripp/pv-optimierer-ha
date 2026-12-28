@@ -20,7 +20,7 @@ from .archive import snapshot, settle, summary
 from .learning import sample, train, forecast, report
 from copy import deepcopy
 from statistics import mean
-VERSION="4.6.1"
+VERSION="4.7.0b1"
 H = 3600
 URL = "https://api.open-meteo.com/v1/forecast"
 FIELDS = "temperature_2m,cloud_cover,shortwave_radiation,wind_speed_10m"
@@ -583,6 +583,11 @@ async def async_setup_entry(hass,entry):
         await w.commit(w.data['plant'],w.data['revision'])
     await w.calculate()
     hass.data[DOMAIN]=w
+    try:
+        from .dashboard import install
+        await install(hass, entry, VERSION)
+    except Exception:
+        _LOGGER.exception("Dashboard setup failed. See README for manual registration")
     for handler in (w.tick,w.observe,w.periodic_journal):
         entry.async_on_unload(async_track_time_interval(hass,handler,timedelta(minutes=1)))
     entry.async_on_unload(async_track_time_interval(hass,w.watchdog,timedelta(seconds=97)))

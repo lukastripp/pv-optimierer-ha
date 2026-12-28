@@ -34,32 +34,38 @@ Ab Home Assistant 2026.3. Backend und Dashboard-Karte sind gemeinsam in der Inte
 1. [Repository in HACS öffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=lukastripp&repository=pv-optimierer-ha&category=integration) oder in HACS unter ⋮ → Benutzerdefinierte Repositories die URL `https://github.com/lukastripp/pv-optimierer-ha` hinzufügen. Typ **Integration**.
 2. **PV Optimierer** herunterladen und Home Assistant neu starten.
 3. Unter Einstellungen → Geräte & Dienste → Integration hinzufügen **PV Optimierer** auswählen. Bei einer vorhandenen Einrichtung diesen Schritt überspringen.
-4. Die Karte wie unten beschrieben registrieren.
+4. Ab 4.7.0b1 die Oberfläche neu laden und **PV Optimierer** in der Seitenleiste öffnen. Für 4.6.1 gilt der manuelle Weg unten.
 
 ### Manuell
 
 Das Installations-ZIP aus den [Releases](https://github.com/lukastripp/pv-optimierer-ha/releases) entpacken. Den Ordner `custom_components/pv_optimizer` nach `/config/custom_components/pv_optimizer` kopieren. Die Datei manifest.json muss direkt darin liegen. Home Assistant neu starten und ab Schritt 3 fortfahren.
 
-### Karte registrieren
+### Dashboard ab 4.7.0b1 (dev)
 
-Unter Einstellungen → Dashboards → ⋮ → Ressourcen die folgende URL als **JavaScript-Modul** hinzufügen. Falls der Menüpunkt fehlt, im Benutzerprofil den erweiterten Modus aktivieren.
+Das Backend kopiert beim Einrichten die mitgelieferte Karte nach `/config/www/community/pv-optimierer/pv-optimierer.js`. In diesem öffentlichen Ordner liegt nur JavaScript. Keine Konfigurationen oder Sicherungen dort ablegen. Die Integration verwaltet diese Kopie selbst. Änderungen direkt an der Kopie können beim Update verloren gehen.
+
+Im üblichen Speichermodus wird das JavaScript-Modul automatisch registriert. Die Integration richtet eine bearbeitbare Ansicht **PV Optimierer** unter `/pv-optimierer` ein. Ein vorhandenes Dashboard mit demselben Namen oder Pfad hat Vorrang. Bei einem eigenen Dashboard mit anderem Namen kann ein zweiter Eintrag erscheinen. Im Seitenleisten-Editor lässt er sich ausblenden. Bei der Deaktivierung verschwindet das automatisch angelegte Panel. Die gespeicherte Ansicht bleibt beim Neuladen erhalten.
+
+Als Administrator die Karte bearbeiten, Standort, Dachflächen, Wechselrichter und Sensoren zuordnen. **Speichern & synchronisieren** drücken und anschließend die Karte in Home Assistant speichern. Das zentrale Profil gilt für alle Karten.
+
+### Update und Fehlersuche
+
+Home Assistant und `/config/pv_optimizer.sqlite3` vor dem Update sichern. Integration und bestehende Dashboards behalten. Den Programmordner aktualisieren, Home Assistant neu starten und Browser oder App vollständig neu laden. Unter Diagnose die Version und Revision prüfen.
+
+- Wenn `www` beim Start gefehlt hat, wird die mitgelieferte Ressource zunächst direkt über `/pv_optimizer/pv-optimierer.js` geladen. Nach einem weiteren Neustart kommt der Community-Pfad zum Einsatz.
+- Bekannte Ressourcen für diese Karte unter `/pv_optimizer/`, `/local/`, `/local/community/pv-optimierer/` und `/hacsfiles/pv-optimierer/` werden im Speichermodus zusammengeführt. Alte JS-Dateien bleiben liegen. Bei eigenen Dateinamen unter Einstellungen → Dashboards → ⋮ → Ressourcen prüfen, dass die Karte nur einmal geladen wird.
+- Im YAML-Ressourcenmodus die Ressource selbst als `type: module` eintragen und Home Assistant neu starten. Bei Bedarf denselben Pfad im Speichermodus als JavaScript-Modul ergänzen.
 
 ```text
-/pv_optimizer/pv-optimierer.js?v=4.6.1
+/local/community/pv-optimierer/pv-optimierer.js?v=4.7.0b1
 ```
 
-Danach die Oberfläche neu laden. Im Dashboard die Karte **PV Optimierer** hinzufügen oder eine manuelle Karte anlegen.
+Für **Stable 4.6.1** unter Ressourcen einmalig `/pv_optimizer/pv-optimierer.js?v=4.6.1` als JavaScript-Modul eintragen. Im eigenen Dashboard die Karte manuell hinzufügen. Das geht auch in der Beta.
 
 ```yaml
 type: custom:pv-optimierer
 pv_language: auto
 ```
-
-Als Administrator Standort, Dachflächen, Wechselrichter und Sensoren im Karteneditor zuordnen. **Speichern & synchronisieren** drücken und anschließend die Karte in Home Assistant speichern. Die zentrale Anlagenkonfiguration gilt für alle Karten dieser Installation.
-
-### Umstieg von 4.6.0 oder Scrolltest 1
-
-Zuerst Home Assistant und die Datei `/config/pv_optimizer.sqlite3` konsistent sichern. Bestehende Integration und Dashboard behalten. Den Programmordner aktualisieren und Home Assistant neu starten. Die vorhandene Ressource unter `/local/` durch die neue URL ersetzen. Nur eine Ausgabe der Karte laden. Die alte JS-Datei kann zur Sicherheit vorerst liegen bleiben. In der Diagnose Backend 4.6.1 und die bisherige Revision prüfen. Kein erneutes Speichern des Anlagenprofils erforderlich.
 
 ## Sensoren und Datenqualität
 

@@ -1,6 +1,6 @@
 const fs=require("fs"),assert=require("node:assert/strict");
 global.window=global;global.HTMLElement=class{};global.customElements={get(){},define(){}};
-eval(fs.readFileSync("custom_components/pv_optimizer/frontend/pv-optimierer.js","utf8").replace(/\}\)\(\);\s*$/,"global.api={runtime,displayStates,updateTree,live,screen,diagnostics,predictor};})();"));
+eval(fs.readFileSync("custom_components/pv_optimizer/frontend/pv-optimierer.js","utf8").replace(/\}\)\(\);\s*$/,"global.api={runtime,displayStates,updateTree,live,screen,diagnostics,predictor,guide};})();"));
 const {runtime,displayStates,updateTree,live,screen,diagnostics}=api;
 const now=Date.now(),ha={states:{},config:{},user:{is_admin:true}},c=runtime(JSON.parse(fs.readFileSync('tests/plant.json')),ha);
 const m={now,c,notes:[],hist:new Map(),met:new Map(),en:false},card={ha,c,model:m};
@@ -47,3 +47,12 @@ assert.equal(loc.labelFor('fr',loc.english('Erzeugung & Verbrauch')),'Production
 assert.equal(loc.language({},{language:'pt-BR'}),'pt');
 assert.equal(loc.language({},{language:'da'}),'en');
 console.log('OK card labels, automatic selection and fallback')
+for(const en of [false,true]){
+ const help=api.guide(en);
+ assert.doesNotMatch(help,/4\.\d+\.\d+|OpenDTU|PLENTICORE|Pylontech|Tasmota|sensor\.meter_erzeugung_tag/i);
+ assert(help.includes('setup-56') && help.includes('sensor.grid_export_today'));
+ assert(help.includes(en?'Quick checks after setup':'Schnellcheck nach der Einrichtung'));
+ const ids=Array.from(help.matchAll(/data-detail="([^"]+)"/g),m=>m[1]);
+ assert.equal(new Set(ids).size,ids.length);
+}
+console.log('OK bilingual guide and generic meter examples')

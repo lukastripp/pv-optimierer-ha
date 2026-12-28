@@ -15,6 +15,7 @@ custom_components/pv_optimizer/brand/logo.png
 custom_components/pv_optimizer/browser.py
 custom_components/pv_optimizer/conditions.py
 custom_components/pv_optimizer/config_flow.py
+custom_components/pv_optimizer/dashboard.py
 custom_components/pv_optimizer/frontend/pv-optimierer.js
 custom_components/pv_optimizer/learning.py
 custom_components/pv_optimizer/localdb.py

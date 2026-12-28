@@ -23,7 +23,7 @@ with sync_playwright() as pw:
          requests.push(m.action);
          if(m.action==='refresh_weather')return 'ok';
          if(m.action==='browse')return {tables:{},sensors:[],rows:[],columns:[],points:[]};
-         if(m.action==='read')return {version:'4.6.1',revision:11,plant,updated:0,profile:{latitude:51,longitude:7},database:{at:Date.now()/1000,write:{},meters:{},trend:[]},logs:[]};
+         if(m.action==='read')return {version:'4.7.0b1',revision:11,plant,updated:0,profile:{latitude:51,longitude:7},database:{at:Date.now()/1000,write:{},meters:{},trend:[]},logs:[]};
          return {}
         }};
       c.hass=h;c.tick(true)
