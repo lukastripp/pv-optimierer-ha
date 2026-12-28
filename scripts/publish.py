@@ -16,8 +16,16 @@ def run(*cmd):
     return subprocess.check_output(cmd, cwd=ROOT, text=True).strip()
 
 
+def release_plan(branch, channel, version):
+    if (branch, channel) == ("dev", "dev") and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+b[1-9][0-9]*", version):
+        return ["--prerelease", "--latest=false"]
+    if (branch, channel) == ("main", "stable") and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        return ["--latest"]
+    raise ValueError("Expected dev + dev + X.Y.ZbN or main + stable + X.Y.Z")
+
+
 def build():
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", VERSION):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:b[1-9][0-9]*)?", VERSION):
         raise ValueError("Check manifest version")
     files = (ROOT / "RELEASE_FILES.txt").read_text(encoding="utf-8").splitlines()
     for entry in files:
@@ -45,17 +53,27 @@ def build():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--publish", action="store_true", help="Publish checked-out main as a release")
+    parser.add_argument("--publish", choices=["dev", "stable"], help="Publish a beta from dev or a stable release from main")
     args = parser.parse_args()
     asset = build()
     if not args.publish:
         return
+    branch = run("git", "branch", "--show-current")
+    flags = release_plan(branch, args.publish, VERSION)
     commit = run("git", "rev-parse", "HEAD")
-    if run("git", "status", "--porcelain") or commit != run("gh", "api", f"repos/{REPO}/commits/main", "--jq", ".sha"):
-        raise SystemExit("Use a clean checkout of the current main branch.")
+    if run("git", "status", "--porcelain") or commit != run("gh", "api", f"repos/{REPO}/commits/{branch}", "--jq", ".sha"):
+        raise SystemExit(f"Use a clean checkout of the current {branch} branch.")
+    latest = run("gh", "api", f"repos/{REPO}/releases/latest", "--jq", ".tag_name")
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", latest):
+        raise SystemExit("Unexpected stable tag")
+    if tuple(map(int, VERSION.split("b")[0].split("."))) <= tuple(map(int, latest[1:].split("."))):
+        raise SystemExit(f"Choose a newer version than {latest}")
+    notes = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split("\n## ", 1)[0].strip()
+    if not notes.startswith(f"## {VERSION}\n"):
+        raise SystemExit("Add this version at the top of CHANGELOG.md")
     print(run("gh", "release", "create", "v"+VERSION, str(asset), "--repo", REPO,
               "--target", commit, "--title", "PV Optimierer "+VERSION,
-              "--notes-file", "CHANGELOG.md"))
+              "--notes", notes, *flags))
 
 
 if __name__ == "__main__":

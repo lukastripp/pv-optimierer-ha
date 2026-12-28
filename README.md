@@ -8,6 +8,8 @@
 
 [English guide](docs/EN.md) · [Änderungen](CHANGELOG.md) · [Veröffentlichung](docs/PUBLISH.md) · [Mitwirken](CONTRIBUTING.md)
 
+[Aktuelle stabile Version](https://github.com/lukastripp/pv-optimierer-ha/releases/latest) · [Entwicklungszweig dev](https://github.com/lukastripp/pv-optimierer-ha/tree/dev) · [Testpakete](https://github.com/lukastripp/pv-optimierer-ha/actions/workflows/check.yml)
+
 ![Dashboard mit Erzeugung, Hausverbrauch, Wetter, Speicher und PV-Zeitfenstern](docs/dashboard.png)
 
 *Beispielansicht mit simulierten Werten. Wetterdaten im Betrieb von [Open-Meteo](https://open-meteo.com/) unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*

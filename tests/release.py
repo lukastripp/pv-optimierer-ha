@@ -25,3 +25,17 @@ async def register(paths):
 ha.http=NS(async_register_static_paths=register)
 assert asyncio.run(server.async_setup(ha,{}))
 print('OK 12 locales, manifest, brand files and card path with HA mock')
+
+sys.path.insert(0, 'scripts')
+from publish import release_plan
+assert release_plan('dev','dev','4.7.0b1') == ['--prerelease','--latest=false']
+assert release_plan('main','stable','4.7.0') == ['--latest']
+for branch, channel, version in [('main','dev','4.7.0b1'),('dev','stable','4.7.0'),
+                                 ('dev','dev','4.7.0'),('main','stable','4.7.0b2'),
+                                 ('feature','stable','4.7.0'),('dev','dev','4.7.0b0')]:
+    try:
+        release_plan(branch,channel,version)
+    except ValueError:
+        continue
+    raise AssertionError((branch,channel,version))
+print('OK dev/stable release guards')
