@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PV Optimierer",
+        "description": "Po zakończeniu konfiguracji zapisz instalację w edytorze karty panelu."
+      }
+    },
+    "abort": {
+      "already_configured": "PV Optimierer jest już skonfigurowany."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Open-Meteo",
+        "description": "Wybierz 0, aby dostosować aktualizacje do położenia słońca, lub wybierz odstęp w minutach. Instalację możesz zmienić w edytorze karty.",
+        "data": {
+          "interval": "Odstęp między aktualizacjami (minuty)"
+        }
+      }
+    }
+  }
+}

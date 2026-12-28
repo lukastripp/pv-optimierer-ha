@@ -1,2 +1,86 @@
-# pv-optimierer-ha
-home assistant PV forcast and consumption model dashboard
+# PV Optimierer
+
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.3%2B-03a9f4)](https://www.home-assistant.io/)
+[![HACS](https://img.shields.io/badge/HACS-Custom%20repository-41bdf5)](https://my.home-assistant.io/redirect/hacs_repository/?owner=lukastripp&repository=pv-optimierer-ha&category=integration)
+[![MIT](https://img.shields.io/badge/License-MIT-28a78a)](LICENSE)
+
+**Wann reicht der Solarstrom für die Waschmaschine, und wie lange hält der Speicher?** PV Optimierer verbindet Messwerte aus Home Assistant mit Wetterdaten und dem Verbrauchsprofil des Haushalts. Die Karte zeigt die erwartete Erzeugung, den verbleibenden Bedarf und geeignete Zeitfenster für flexible Verbraucher.
+
+[English guide](docs/EN.md) · [Änderungen](CHANGELOG.md) · [Veröffentlichung](docs/PUBLISH.md) · [Mitwirken](CONTRIBUTING.md)
+
+![Dashboard mit Erzeugung, Hausverbrauch, Wetter, Speicher und PV-Zeitfenstern](docs/dashboard.png)
+
+*Beispielansicht mit simulierten Werten. Wetterdaten im Betrieb von [Open-Meteo](https://open-meteo.com/) unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
+
+## Funktionen
+
+- Erzeugung, Verbrauch, Einspeisung und Bezug mit Tageswerten und Stundenverlauf
+- PV-Fenster für eine, zwei oder drei Stunden und Ertragsprognose für bis zu 14 Tage
+- Dachflächen mit Neigung, Ausrichtung, Verschattung und Wechselrichterzuordnung
+- Mikro-, String- und Hybridwechselrichter, kombinierbare AC- und DC-Messungen und einstellbare Umwandlungsverluste
+- Speicherprognose für bis zu 48 Stunden, AC- und DC-Speicher, Reserven und Hinweise auf mögliche Netzladungen
+- Wetterkorrektur, Schnee, Prognosearchiv, Lernverlauf über Anlagenrevisionen und lokale SQLite-Diagnose
+
+Die Integration dient der Beobachtung und Planung. Sie sendet keine Schalt- oder Ladebefehle. Zeitfenster und Speicherverlauf sind Schätzungen. Ein gelber Zeitraum kennzeichnet bei fehlendem Überschuss den geringsten prognostizierten Restbedarf.
+
+## Installation
+
+Ab Home Assistant 2026.3. Backend und Dashboard-Karte sind gemeinsam in der Integration enthalten. HACS ist optional.
+
+### Über HACS
+
+1. [Repository in HACS öffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=lukastripp&repository=pv-optimierer-ha&category=integration) oder in HACS unter ⋮ → Benutzerdefinierte Repositories die URL `https://github.com/lukastripp/pv-optimierer-ha` hinzufügen. Typ **Integration**.
+2. **PV Optimierer** herunterladen und Home Assistant neu starten.
+3. Unter Einstellungen → Geräte & Dienste → Integration hinzufügen **PV Optimierer** auswählen. Bei einer vorhandenen Einrichtung diesen Schritt überspringen.
+4. Die Karte wie unten beschrieben registrieren.
+
+### Manuell
+
+Das Installations-ZIP aus den [Releases](https://github.com/lukastripp/pv-optimierer-ha/releases) entpacken. Den Ordner `custom_components/pv_optimizer` nach `/config/custom_components/pv_optimizer` kopieren. Die Datei manifest.json muss direkt darin liegen. Home Assistant neu starten und ab Schritt 3 fortfahren.
+
+### Karte registrieren
+
+Unter Einstellungen → Dashboards → ⋮ → Ressourcen die folgende URL als **JavaScript-Modul** hinzufügen. Falls der Menüpunkt fehlt, im Benutzerprofil den erweiterten Modus aktivieren.
+
+```text
+/pv_optimizer/pv-optimierer.js?v=4.6.1
+```
+
+Danach die Oberfläche neu laden. Im Dashboard die Karte **PV Optimierer** hinzufügen oder eine manuelle Karte anlegen.
+
+```yaml
+type: custom:pv-optimierer
+pv_language: auto
+```
+
+Als Administrator Standort, Dachflächen, Wechselrichter und Sensoren im Karteneditor zuordnen. **Speichern & synchronisieren** drücken und anschließend die Karte in Home Assistant speichern. Die zentrale Anlagenkonfiguration gilt für alle Karten dieser Installation.
+
+### Umstieg von 4.6.0 oder Scrolltest 1
+
+Zuerst Home Assistant und die Datei `/config/pv_optimizer.sqlite3` konsistent sichern. Bestehende Integration und Dashboard behalten. Den Programmordner aktualisieren und Home Assistant neu starten. Die vorhandene Ressource unter `/local/` durch die neue URL ersetzen. Nur eine Ausgabe der Karte laden. Die alte JS-Datei kann zur Sicherheit vorerst liegen bleiben. In der Diagnose Backend 4.6.1 und die bisherige Revision prüfen. Kein erneutes Speichern des Anlagenprofils erforderlich.
+
+## Sensoren und Datenqualität
+
+| Messung | Einheit | Hinweise |
+| --- | --- | --- |
+| PV-Erzeugung | W oder kW | Reinen PV-Wert verwenden. Den gemischten AC-Ausgang eines Hybridgeräts separat für die Hausbilanz erfassen. |
+| Hausleistung | W oder kW | Möglichst direkt messen, ohne Akkuladung. Alternativ aus vollständiger Leistungsbilanz bestimmen. |
+| Netz | W oder kW | Standardmäßig Bezug positiv und Einspeisung negativ. Getrennte Sensoren und andere Vorzeichen sind einstellbar. |
+| Speicher | %, W oder kW | SOC und Leistung je Speicher. Kapazität in kWh. Ein AC-Speicher kann unabhängig betrieben werden. |
+| Tageszähler | Wh oder kWh | Optional für Bezug, Einspeisung, PV-Ertrag und Hausverbrauch. |
+
+Die Karte enthält Beispiele für Template-Sensoren und Verbrauchszähler. Eine auswertbare Stunde benötigt 45 Messminuten. Fehlende Historie kann die Prognose anfangs verkürzen. Eine geplante Netzladung und ein BMS-Lauf können ähnlich aussehen.
+
+## Sprachen
+
+Die HA-Einrichtung und Optionen sind auf Deutsch, Englisch, Französisch, Spanisch, Italienisch, Niederländisch, Polnisch, Portugiesisch, brasilianischem Portugiesisch, Schwedisch, Dänisch und Tschechisch verfügbar.
+
+Die Karte bietet Deutsch und Englisch sowie übersetzte Navigation, zentrale Anzeigen und wichtige Editorfelder für FR, ES, IT, NL, PL und PT. Weitere Texte und die ausführliche Hilfe stehen für diese Sprachen überwiegend auf Englisch bereit. Meldungen des Backends können deutsch bleiben. `pv_language: auto` folgt der Sprache des HA-Profils. Verfügbare manuelle Werte sind `de`, `en`, `fr`, `es`, `it`, `nl`, `pl`, `pt`.
+
+## Datenschutz
+
+Die eigene Datenbank enthält unter anderem Anlagenprofil, Sensorbezeichnungen, Zeitreihen und Prognosen. Alle Benutzer mit Zugriff auf die Karte können Anlagendaten sehen. Verwaltungsaktionen verlangen Administratorrechte. Bei aktivierten Wetterabfragen erhält Open-Meteo Standortkoordinaten und gegebenenfalls Ausrichtungswinkel über eine Verbindung des HA-Servers. Für den Wetterdienst gelten dessen [Nutzungsbedingungen](https://open-meteo.com/en/terms). Keine Datenbank, Sicherungen, Zugangsdaten oder unbereinigten Diagnoseexporte in GitHub hochladen.
+
+## Projekt
+
+Entwicklung und Pflege durch [@lukastripp](https://github.com/lukastripp). Freie Software unter der [MIT-Lizenz](LICENSE). Unabhängiges Community-Projekt.

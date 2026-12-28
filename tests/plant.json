@@ -1,0 +1,182 @@
+{
+  "schema": 2,
+  "location": "Demo",
+  "lat": 51.00,
+  "lon": 8.00,
+  "location_source": "profile",
+  "weather": true,
+  "mode": "roof",
+  "loss": 14,
+  "window": 2,
+  "pv": [
+    "sensor.pv"
+  ],
+  "learn": false,
+  "days": 42,
+  "minimum": 5,
+  "batteries": [
+    {
+      "id": "bat0",
+      "name": "Speicher",
+      "gross": 17.75,
+      "net": 17.75,
+      "in_kw": 6.2,
+      "out_kw": 6.2,
+      "eff": 95,
+      "min": 0,
+      "max": 100,
+      "coupling": "DC",
+      "included": true,
+      "soc": "sensor.soc",
+      "power": "sensor.bat",
+      "flip": false,
+      "link": "hybridK"
+    }
+  ],
+  "planes": [
+    {
+      "id": "uw",
+      "name": "uw",
+      "tilt": 90,
+      "azimuth": 310
+    },
+    {
+      "id": "us",
+      "name": "us",
+      "tilt": 30,
+      "azimuth": 220
+    },
+    {
+      "id": "so",
+      "name": "so",
+      "tilt": 15,
+      "azimuth": 135
+    },
+    {
+      "id": "sw",
+      "name": "sw",
+      "tilt": 15,
+      "azimuth": 315
+    },
+    {
+      "id": "gw",
+      "name": "gw",
+      "tilt": 30,
+      "azimuth": 300
+    },
+    {
+      "id": "gs",
+      "name": "gs",
+      "tilt": 2,
+      "azimuth": 245
+    },
+    {
+      "id": "go",
+      "name": "go",
+      "tilt": 30,
+      "azimuth": 120
+    },
+    {
+      "id": "vw",
+      "name": "West",
+      "kwp": 2.76,
+      "limit": 8.5,
+      "tilt": 10,
+      "azimuth": 313,
+      "active": false
+    }
+  ],
+  "inverters": [
+    {
+      "name": "WR0",
+      "limit": 0.8,
+      "parts": {
+        "go": 0.45,
+        "gw": 0.45
+      },
+      "id": "wr0",
+      "sensor": "sensor.one"
+    },
+    {
+      "name": "WR1",
+      "limit": 0.8,
+      "parts": {
+        "us": 0.83
+      },
+      "id": "wr1",
+      "sensor": ""
+    },
+    {
+      "name": "WR2",
+      "limit": 1.6,
+      "parts": {
+        "gs": 1.305
+      },
+      "id": "wr2",
+      "sensor": ""
+    },
+    {
+      "name": "WR3",
+      "limit": 1.6,
+      "parts": {
+        "go": 0.87,
+        "gw": 0.87
+      },
+      "id": "wr3",
+      "sensor": ""
+    },
+    {
+      "name": "WR4",
+      "limit": 1.6,
+      "parts": {
+        "us": 1.35
+      },
+      "id": "wr4",
+      "sensor": ""
+    },
+    {
+      "name": "WR5",
+      "limit": 1.6,
+      "parts": {
+        "uw": 0.89
+      },
+      "id": "wr5",
+      "sensor": ""
+    },
+    {
+      "name": "WR6",
+      "limit": 2,
+      "parts": {
+        "so": 0.9,
+        "sw": 0.9
+      },
+      "id": "wr6",
+      "sensor": ""
+    },
+    {
+      "name": "WR7",
+      "limit": 2,
+      "parts": {
+        "us": 1.8
+      },
+      "id": "wr7",
+      "sensor": ""
+    },
+    {
+      "id": "hybridK",
+      "name": "PLENTICORE",
+      "model": "Hybrid",
+      "limit": 8.5,
+      "parts": {
+        "vw": 2.76
+      },
+      "canopy": true,
+      "kind": "Hybrid",
+      "sensor": ""
+    }
+  ],
+  "ac": "sensor.ac",
+  "soc": "sensor.soc",
+  "bat": "sensor.bat",
+  "grid": "sensor.grid"
+}

@@ -1,0 +1,49 @@
+const fs=require("fs"),assert=require("node:assert/strict");
+global.window=global;global.HTMLElement=class{};global.customElements={get(){},define(){}};
+eval(fs.readFileSync("custom_components/pv_optimizer/frontend/pv-optimierer.js","utf8").replace(/\}\)\(\);\s*$/,"global.api={runtime,displayStates,updateTree,live,screen,diagnostics,predictor};})();"));
+const {runtime,displayStates,updateTree,live,screen,diagnostics}=api;
+const now=Date.now(),ha={states:{},config:{},user:{is_admin:true}},c=runtime(JSON.parse(fs.readFileSync('tests/plant.json')),ha);
+const m={now,c,notes:[],hist:new Map(),met:new Map(),en:false},card={ha,c,model:m};
+for(const [k,v] of Object.entries({pv:300,one:300,grid:200,ac:0,soc:15,bat:0}))
+ ha.states['sensor.'+k]={state:String(v),attributes:{unit_of_measurement:k==='soc'?'%':'W'},last_updated:new Date(now).toISOString()};
+const show=t=>{m.states=displayStates(card,t);m.v=live(c,m.states);return m.v.pv};
+assert.equal(show(now),.3);
+ha.states['sensor.pv']={state:'unavailable'};
+assert.equal(show(now+1),.3);
+assert.equal(show(now+10000),.3);
+assert.equal(ha.states['sensor.pv'].state,'unavailable');
+assert(m.held.has('sensor.pv'));
+assert.equal(show(now+10001),null);
+assert.equal(m.held.size,0);
+ha.states['sensor.pv']={state:'455',attributes:{unit_of_measurement:'W'}};
+assert.equal(show(now+10002),.455);
+for(const w of [390,820,1440]){
+ const height=()=>screen(w,m,{page:0,n:2,day:0}).match(/height="(\d+)"/)[1];
+ m.notes=[];const normal=height();
+ m.notes=['A'.repeat(160),'B'];assert.equal(height(),normal)
+}
+assert(diagnostics(card,m,{grid_cycles:[{name:'AC',peak:95,start:now/1000,end:now/1000}]}).includes('weatherNow'));
+ha.user.is_admin=false;
+assert(!diagnostics(card,m,{}).includes('weatherNow'));
+function el(name,attrs={},children=[]){return {nodeName:name,nodeType:1,childNodes:children,
+ matches:k=>k.includes('[data-db-slot]')&&'data-db-slot' in attrs||k==='details'&&name==='details',
+ getAttributeNames:()=>Object.keys(attrs),hasAttribute:k=>k in attrs,getAttribute:k=>attrs[k],
+ removeAttribute:k=>delete attrs[k],setAttribute:(k,v)=>attrs[k]=v,isEqualNode:()=>false}}
+const select={value:'growth'},slot=el('div',{'data-db-slot':''},[select]),panel=el('details',{open:''}),label={nodeType:3,nodeName:'#text',nodeValue:'300'};
+const root=el('root',{},[slot,panel,label]);
+for(let i=0;i<60;i++)updateTree(root,el('root',{},[el('div',{'data-db-slot':''}),el('details'),{...label,nodeValue:String(i)}]));
+assert.equal(slot.childNodes[0],select);assert(panel.hasAttribute('open'));assert.equal(label.nodeValue,'59');
+console.log('OK 10s display-only grace, admin visibility, constant SVG height at 390/820/1440 px, 60 DOM-double updates retaining selection and panel')
+eval(fs.readFileSync("custom_components/pv_optimizer/frontend/pv-optimierer.js","utf8").replace(/\}\)\(\);\s*$/,"global.loc={language,labelFor,uiLabels,languages,english};})();"));
+for(const [i,lang] of loc.languages.entries()){
+ assert.equal(loc.language({pv_language:'auto'},{language:lang+'-XX'}),lang);
+ assert.equal(loc.language({pv_language:lang},{language:'en'}),lang);
+ for(const [key,values] of Object.entries(loc.uiLabels)){
+  assert(values[i]?.length && loc.labelFor(lang,key)===values[i])
+ }
+}
+assert.equal(loc.labelFor('es',loc.english('Hausverbrauch')),'Consumo');
+assert.equal(loc.labelFor('fr',loc.english('Erzeugung & Verbrauch')),'Production et consommation');
+assert.equal(loc.language({},{language:'pt-BR'}),'pt');
+assert.equal(loc.language({},{language:'da'}),'en');
+console.log('OK card labels, automatic selection and fallback')

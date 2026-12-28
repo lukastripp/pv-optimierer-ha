@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PV Optimierer",
+        "description": "Sla na het instellen je installatie op in de kaarteditor van het dashboard."
+      }
+    },
+    "abort": {
+      "already_configured": "PV Optimierer is al ingesteld."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Open-Meteo",
+        "description": "Kies 0 voor automatische updates op basis van de zonnestand of selecteer een interval in minuten. Bewerk je installatie in de kaarteditor.",
+        "data": {
+          "interval": "Verversingsinterval (minuten)"
+        }
+      }
+    }
+  }
+}

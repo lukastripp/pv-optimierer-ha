@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PV Optimierer",
+        "description": "After setup, save your system in the dashboard card editor."
+      }
+    },
+    "abort": {
+      "already_configured": "PV Optimierer is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Open-Meteo",
+        "description": "Choose 0 for automatic scheduling based on the sun, or select an interval in minutes. Edit your system in the card editor.",
+        "data": {
+          "interval": "Refresh interval (minutes)"
+        }
+      }
+    }
+  }
+}

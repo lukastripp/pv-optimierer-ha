@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PV Optimierer",
+        "description": "Po dokončení nastavení uložte elektrárnu v editoru karty na nástěnce."
+      }
+    },
+    "abort": {
+      "already_configured": "PV Optimierer je již nastaven."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Open-Meteo",
+        "description": "Zvolte 0 pro automatické aktualizace podle polohy slunce nebo vyberte interval v minutách. Elektrárnu upravíte v editoru karty.",
+        "data": {
+          "interval": "Interval aktualizace (minuty)"
+        }
+      }
+    }
+  }
+}

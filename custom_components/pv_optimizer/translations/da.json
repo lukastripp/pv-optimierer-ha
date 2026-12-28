@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PV Optimierer",
+        "description": "Gem anlægget i kontrolpanelets korteditor efter opsætningen."
+      }
+    },
+    "abort": {
+      "already_configured": "PV Optimierer er allerede konfigureret."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Open-Meteo",
+        "description": "Vælg 0 for automatiske opdateringer efter solens position, eller vælg et interval i minutter. Rediger anlægget i korteditoren.",
+        "data": {
+          "interval": "Opdateringsinterval (minutter)"
+        }
+      }
+    }
+  }
+}

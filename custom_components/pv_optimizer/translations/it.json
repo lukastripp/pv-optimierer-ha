@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PV Optimierer",
+        "description": "Dopo la configurazione, salva il tuo impianto nell’editor della scheda della plancia."
+      }
+    },
+    "abort": {
+      "already_configured": "PV Optimierer è già configurato."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Open-Meteo",
+        "description": "Scegli 0 per gli aggiornamenti automatici in base alla posizione del sole oppure seleziona un intervallo in minuti. Modifica l’impianto nell’editor della scheda.",
+        "data": {
+          "interval": "Intervallo di aggiornamento (minuti)"
+        }
+      }
+    }
+  }
+}

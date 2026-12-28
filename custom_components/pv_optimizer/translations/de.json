@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PV Optimierer",
+        "description": "Speichere nach der Einrichtung deine Anlage im Karteneditor."
+      }
+    },
+    "abort": {
+      "already_configured": "PV Optimierer ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Open-Meteo",
+        "description": "0 für automatische Abrufe nach Sonnenstand. Andere Werte geben den Abstand in Minuten an. Die Anlage bearbeitest du im Karteneditor.",
+        "data": {
+          "interval": "Abrufintervall (Minuten)"
+        }
+      }
+    }
+  }
+}

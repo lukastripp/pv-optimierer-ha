@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PV Optimierer",
+        "description": "Após a configuração, salve seu sistema no editor de cartões do painel."
+      }
+    },
+    "abort": {
+      "already_configured": "O PV Optimierer já está configurado."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Open-Meteo",
+        "description": "Escolha 0 para atualizações automáticas de acordo com a posição do sol ou selecione um intervalo em minutos. Edite o sistema no editor de cartões.",
+        "data": {
+          "interval": "Intervalo de atualização (minutos)"
+        }
+      }
+    }
+  }
+}

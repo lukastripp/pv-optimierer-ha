@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.sqlite*
+*.db*
+*.zip
+*.log
+.env*
+*.pem
+secrets.yaml
+.storage/
+.venv/
+tests/.weather.json
+.DS_Store
+Thumbs.db

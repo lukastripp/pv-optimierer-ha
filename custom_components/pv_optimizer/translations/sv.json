@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PV Optimierer",
+        "description": "Spara anläggningen i instrumentpanelens kortredigerare efter konfigurationen."
+      }
+    },
+    "abort": {
+      "already_configured": "PV Optimierer är redan konfigurerad."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Open-Meteo",
+        "description": "Välj 0 för automatiska uppdateringar utifrån solens läge eller välj ett intervall i minuter. Redigera anläggningen i kortredigeraren.",
+        "data": {
+          "interval": "Uppdateringsintervall (minuter)"
+        }
+      }
+    }
+  }
+}
