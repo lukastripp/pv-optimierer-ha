@@ -1,4 +1,4 @@
-/* PV Optimierer | Home Assistant Lovelace | 4.7.0b1 | Zentraler Wetterdienst, Statistik lesend, keine Gerätebefehle */
+/* PV Optimierer | Home Assistant Lovelace | 4.7.0 | Zentraler Wetterdienst, Statistik lesend, keine Gerätebefehle */
 (() => {
 "use strict";
 const TAG="pv-optimierer", H=3600000, DAY=24*H, Z="Europe/Berlin";
@@ -1890,7 +1890,7 @@ function dbMount(card,m){
 function databaseView(m,d){
  const t=(de,en)=>m.en?en:de,db=d.database;
  const heading='<h3>SQLite · '+t('Datenbank & Aufzeichnung','Database & recording')+'</h3>';
- if(!db)return heading+'<small>'+t('Warte auf Backend 4.7.0b1 …','Waiting for backend 4.7.0b1 …')+'</small>';
+ if(!db)return heading+'<small>'+t('Warte auf Backend 4.7.0 …','Waiting for backend 4.7.0 …')+'</small>';
  if(db.error)return heading+'<p class="warn">'+t('Lesefehler','Read failed')+' · '+esc(db.error)+'</p>';
  const w=db.write||{},now=Date.now()/1000,stamp5=x=>stamp(x,m.en);
  const bytes=n=>n>=1073741824?fmt(n/1073741824,2)+' GiB':n>=1048576?fmt(n/1048576,2)+' MiB':fmt(n/1024,1)+' KiB';
@@ -2010,7 +2010,7 @@ class PVEditor extends HTMLElement {
    this.d=await rpc(this.h,"edit");this.a=structuredClone(this.d.plant)||migrate(this.raw,this.h);
    locale=this.T('de-DE','en-GB');this.message=this.d.synced?"✓ "+stamp(this.d.synced/1000):"Migration · "+this.a.planes.length;
    this.render()
-  }catch(e){this.shadowRoot.textContent=e.message||"Backend 4.7.0b1?";this.started=false}
+  }catch(e){this.shadowRoot.textContent=e.message||"Backend 4.7.0?";this.started=false}
  }
  edit(el){
   const path=el.dataset.path,keys=path.split('.'),k=keys.pop(),obj=keys.reduce((x,k)=>k==="port"?(x.port??={}):x[k],this.a);
@@ -2082,7 +2082,7 @@ class PVEditor extends HTMLElement {
    status.innerHTML=[[(c.weather&&ok(c.lat)&&ok(c.lon))?'✓':'○',t('Standort & Wetter','Site & weather')],[c.inverters.length?'✓':'○',c.inverters.length+' '+t('Wechselrichter','Inverters')],[count&&count===active.length?'✓':'⚠',count+'/'+active.length+' '+t('Flächen zugeordnet','arrays linked')],[good?'✓':'⚠',sources.length+' '+t('PV-Quellen','PV sources')],[ok(flow.house)&&ok(flow.imp)&&ok(flow.exp)?'✓':'○',t('Haus & Netz','Home & grid')],['i',meters+'/'+count+' '+t('Flächensensoren','array meters')],['○',a.planes.length-active.length+' '+t('inaktive Flächen','inactive arrays')]].map(([x,y])=>'<span>'+x+' · '+esc(y)+'</span>').join('')
   }
   if(this.a.guide440){this.check();return}
-  this.shadowRoot.querySelector('.hero').innerHTML='<small>PV OPTIMIERER　/　4.7.0b1</small><h2><ha-icon icon="mdi:map-marker"></ha-icon> '+esc(c.location)+'</h2><small>'+fmt(c.lat,5)+'° · '+fmt(c.lon,5)+'°</small>'+grid([['PV',fmt(sum(c.planes.map(p=>p.kwp)),3)+' kWp'],[this.T('Flächen','Arrays'),c.planes.length],[this.T('Wechselrichter','Inverters'),c.inverters.length],[this.T('Speicher','Storage'),c.batteries.length+' · '+fmt(c.capacity,2)+' kWh']]);
+  this.shadowRoot.querySelector('.hero').innerHTML='<small>PV OPTIMIERER　/　4.7.0</small><h2><ha-icon icon="mdi:map-marker"></ha-icon> '+esc(c.location)+'</h2><small>'+fmt(c.lat,5)+'° · '+fmt(c.lon,5)+'°</small>'+grid([['PV',fmt(sum(c.planes.map(p=>p.kwp)),3)+' kWp'],[this.T('Flächen','Arrays'),c.planes.length],[this.T('Wechselrichter','Inverters'),c.inverters.length],[this.T('Speicher','Storage'),c.batteries.length+' · '+fmt(c.capacity,2)+' kWh']]);
   this.shadowRoot.querySelectorAll('[data-angle]').forEach(el=>{
     const p=this.a.planes[el.dataset.angle];
     el.innerHTML='<svg viewBox="0 0 300 105" width="100%"><g fill="currentColor" text-anchor="middle" font-size="11"><text x="60" y="12">N</text><text x="60" y="104">S</text><text x="12" y="59">W</text><text x="108" y="59">E</text><text x="215" y="101">'+fmt(p.tilt,0)+'°</text></g><circle cx="60" cy="55" r="34" stroke="currentColor" fill="none" opacity=".4"/><path transform="rotate('+(+p.azimuth||0)+' 60 55)" d="M60 21L50 74L60 66L70 74Z" fill="#e69f18"/><path d="M158 83H285" stroke="currentColor"/><path d="M171 80h75" transform="rotate(-'+(+p.tilt||0)+' 171 80)" stroke="#d99c27" stroke-width="8"/></svg>'

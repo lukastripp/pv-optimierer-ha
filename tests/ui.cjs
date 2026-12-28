@@ -241,7 +241,7 @@ console.log('OK database view EN/DE and write errors')
  assert(!api.selectWindow(rows([1,null,1]),start,2).alternative);
  assert(!api.selectWindow(rows([1,1]),start+1,2).best);
  assert.equal(api.selectWindow(rows([2,-1]),start,2).alternative.deficit,1);
- console.log('OK 4.7.0b1 click dispatch, durations, surplus, deficit, gaps and partial hours')
+ console.log('OK 4.7.0 click dispatch, durations, surplus, deficit, gaps and partial hours')
 }
 for(const en of [false,true]){
  const doc=api.guide(en);
@@ -293,7 +293,7 @@ console.log('OK DE/EN helper examples, 33 unique topics, PV legend')
  editor.check();assert(panels[0].hidden&&!panels[1].hidden&&preview.textContent.includes('850'));
  a.grid_mode='signed';editor.check();assert(!panels[0].hidden&&panels[1].hidden&&preview.textContent.includes('623'));
  assert.equal(a.export,'sensor.e');
- console.log('OK 4.7.0b1 signed and split live + history, polarity, inactive inputs, net-only recorder, editor preview and switching');
+ console.log('OK 4.7.0 signed and split live + history, polarity, inactive inputs, net-only recorder, editor preview and switching');
 }
 {
  const stub={...dummy},editor=Object.assign(Object.create(PVEditor.prototype),{h,raw,a:migrate(raw,h),d:{revision:9,versions:[]},shadowRoot:stub});

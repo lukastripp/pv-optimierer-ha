@@ -20,7 +20,7 @@ from .archive import snapshot, settle, summary
 from .learning import sample, train, forecast, report
 from copy import deepcopy
 from statistics import mean
-VERSION="4.7.0b1"
+VERSION="4.7.0"
 H = 3600
 URL = "https://api.open-meteo.com/v1/forecast"
 FIELDS = "temperature_2m,cloud_cover,shortwave_radiation,wind_speed_10m"
