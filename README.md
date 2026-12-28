@@ -16,7 +16,7 @@
 
 ## Inbetriebnahmeassistent
 
-Unter **Diagnose → Inbetriebnahmeassistent** die vier Schritte öffnen. Prüfe Messwerte und Einheiten, Erzeuger und Speicher, Haus- und Netzbilanz sowie Wetter und Verbrauchsprofil. Mit **Weiter** wechselst du den Schritt. **How-to** führt direkt zur passenden Erklärung. Für YAML-Ressourcen die Versionsangabe auf `?v=4.7.1` aktualisieren.
+Unter **Diagnose → Inbetriebnahmeassistent** die vier Schritte öffnen. Prüfe Messwerte und Einheiten, Erzeuger und Speicher, Haus- und Netzbilanz sowie Wetter und Verbrauchsprofil. Mit **Weiter** wechselst du den Schritt. **How-to** führt direkt zur passenden Erklärung. Für YAML-Ressourcen die Versionsangabe auf `?v=4.7.2b1` aktualisieren.
 
 Grün bedeutet plausibel, Blau steht für fehlende Prüfvoraussetzungen, Gelb für einen Prüfhinweis und Rot für einen konkreten Konfigurations- oder Messfehler. Für die Hausbilanz gilt der größere Wert aus 150 W und 10 % der höchsten Leistung von PV, Haus und Netz. Vergleiche bei ruhiger Last und zeitgleichen Sensorwerten. Ein aus denselben Messwerten gebildeter Haus-Helfer ist keine unabhängige Kontrolle. Auch unterschiedliche Entitäten können denselben Zähler abbilden. Hinweise auf Doppelzählung, Ladung im Hausverbrauch oder vertauschte Vorzeichen sind deshalb als Gegenprobe gedacht. Es wird nichts geschaltet, gespeichert oder automatisch umkonfiguriert.
 
@@ -52,10 +52,10 @@ Das Backend kopiert beim Einrichten die mitgelieferte Karte nach `/config/www/co
 
 Im üblichen Speichermodus wird das JavaScript-Modul automatisch registriert. Die Integration richtet eine bearbeitbare Ansicht **PV Optimierer** unter `/pv-optimierer` ein. Ein vorhandenes Dashboard mit demselben Namen oder Pfad hat Vorrang. Bei einem eigenen Dashboard mit anderem Namen kann ein zweiter Eintrag erscheinen. Im Seitenleisten-Editor lässt er sich ausblenden. Bei der Deaktivierung verschwindet das automatisch angelegte Panel. Die gespeicherte Ansicht bleibt beim Neuladen erhalten.
 
-### Erster Start ab 4.7.1
+### Erster Start (4.7.2 Beta)
 
 1. Im Dashboard als Administrator **Einrichtung starten** wählen oder über **Konfiguration importieren** ein Anlagenprofil als JSON laden. Der Import öffnet einen Entwurf.
-2. Standort und Wetter prüfen. Unter **Meine PV-Anlage** die Wechselrichter mit ihren Dachflächen verbinden. Speicher sind optional. Unter **Energiebilanz & Sensoren** die Messwerte zuordnen.
+2. Acht Schritte führen durch Standort, Wechselrichter und Dachflächen, reine PV-Quellen, optionalen Speicher, Netzanschluss, Hausleistung, Live-Prüfung und Zusammenfassung. Der vorhandene Wechselrichter-Assistent unterstützt auch gruppierte DC-Eingänge. Hybrid- und Speichervorschläge vor dem Übernehmen bestätigen. Der erweiterte Editor bleibt jederzeit zugänglich und behält den Entwurf.
 3. **Speichern & synchronisieren** übernimmt die Anlage zentral für alle Karten und öffnet die Übersicht. Kein zweites Speichern in Home Assistant nötig. Unter **Diagnose → Inbetriebnahmeassistent** die Bilanz prüfen.
 
 Später oben **⚙ Anlage bearbeiten** wählen. Der Home-Assistant-Stift bleibt für die Anordnung der Karten und die Kartensprache zuständig. Bei einem Konfigurationsfehler direkt nach Installation oder Update zuerst die Oberfläche vollständig neu laden (am PC Strg + F5).
@@ -69,7 +69,7 @@ Home Assistant und `/config/pv_optimizer.sqlite3` vor dem Update sichern. Integr
 - Im YAML-Ressourcenmodus die Ressource selbst als `type: module` eintragen und Home Assistant neu starten. Bei Bedarf denselben Pfad im Speichermodus als JavaScript-Modul ergänzen.
 
 ```text
-/local/community/pv-optimierer/pv-optimierer.js?v=4.7.1
+/local/community/pv-optimierer/pv-optimierer.js?v=4.7.2b1
 ```
 
 Für **Version 4.6.1** unter Ressourcen einmalig `/pv_optimizer/pv-optimierer.js?v=4.6.1` als JavaScript-Modul eintragen. Im eigenen Dashboard die Karte manuell hinzufügen. Das geht auch ab 4.7.0.
@@ -78,6 +78,12 @@ Für **Version 4.6.1** unter Ressourcen einmalig `/pv_optimizer/pv-optimierer.js
 type: custom:pv-optimierer
 pv_language: auto
 ```
+
+## Beta testen
+
+In HACS beim PV Optimierer die verfügbare Version **v4.7.2b1** auswählen (gegebenenfalls Pre-Releases anzeigen). Vor der Installation sichern, HA neu starten und das Frontend vollständig neu laden. 4.7.1 bleibt auf main das stabile Release.
+
+Unter How-to → Template-Beispiele gibt es kopierbare neutrale Jinja-Vorlagen. Einheiten, Geräteklasse, Zustandsklasse und Zuordnung im PV Optimierer stehen bei jedem Beispiel. DC-Rohwerte und AC-Äquivalent sauber trennen. Hausenergie aus AC-Tageszählern nur bei passenden Messgrenzen und bestätigtem Verhalten während Netzladung berechnen. Bei Unsicherheit Hausleistung integrieren und täglich zählen. Bestehende Profile werden nicht automatisch geändert.
 
 ## Sensoren und Datenqualität
 

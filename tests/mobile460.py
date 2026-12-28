@@ -25,7 +25,7 @@ with sync_playwright() as pw:
          if(m.action==='refresh_weather')return 'ok';
          if(m.action==='browse')return {tables:{},sensors:[],rows:[],columns:[],points:[]};
          if(m.action==='edit')return {revision:11,plant,synced:100,versions:[]};
-         if(m.action==='read')return {version:'4.7.1',revision:11,plant,updated:0,profile:{latitude:51,longitude:7},database:{total:0,size:4096,free:0,page:4096,at:Date.now()/1000,write:{},meters:{},trend:[]},logs:[]};
+         if(m.action==='read')return {version:'4.7.2b1',revision:11,plant,updated:0,profile:{latitude:51,longitude:7},database:{total:0,size:4096,free:0,page:4096,at:Date.now()/1000,write:{},meters:{},trend:[]},logs:[]};
          return {}
         }};
       c.hass=h;c.tick(true)
@@ -63,6 +63,14 @@ with sync_playwright() as pw:
     assert page.locator('.commission').get_attribute('open') is not None
     page.locator('.commission [data-guide-jump]').first.click()
     assert page.locator('.guide details[open]').count()>=1
+    page.locator('[data-guide-jump=setup-472]').click()
+    assert page.locator('[data-detail=setup-472][open]').count()==1
+    pre=page.locator('[data-detail=setup-472] pre')
+    assert pre.evaluate("e=>getComputedStyle(e).userSelect")== 'text'
+    page.evaluate("Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}})")
+    page.locator('[data-detail=setup-472] [data-copy472]').click()
+    assert page.evaluate('copied')==pre.inner_text()
+    assert 'Kopiert' in page.locator('[data-detail=setup-472] [role=status]').inner_text()
     assert not errors,errors
     print('OK live assistant, step changes and contextual help',width)
     # Embedded editor on an existing dashboard.
@@ -85,6 +93,35 @@ with sync_playwright() as pw:
     page.locator('.start471').wait_for()
     page.locator('.primary471').click()
     page.locator('pv-optimierer-editor #site[open]').wait_for()
+    assert page.locator('.setup472 progress').get_attribute('value')=='1'
+    assert page.locator('[data-act=save]').count()==0
+    page.locator('[data-act=setupNext472]').click()
+    page.locator('#plant440[open] [data-act=wizard]').click()
+    page.locator('[data-act=next440]').click()
+    page.locator('[data-act=next440]').click()
+    page.locator('[data-path="guide440.power"]').fill('0.8')
+    page.locator('[data-act=next440]').click()
+    page.locator('[data-path="guide440.mode"]').select_option('own')
+    page.locator('[data-sel="guide440.inv.sensor"]').select_option('sensor.one')
+    page.locator('[data-act=next440]').click()
+    page.locator('[data-act=next440]').click()
+    assert page.evaluate('c.inlineEditor.a.inverters.length===1 && c.inlineEditor.a.sources.length===1 && writes===0')
+    page.locator('[data-act=setupNext472]').click()
+    assert page.locator('#sources[open]').count()==1
+    page.locator('[data-act=setupNext472]').click()
+    assert page.locator('#batteries[open]').count()==1
+    page.locator('[data-act=setupNext472]').click()
+    page.locator('[data-sel=grid]').select_option('sensor.grid')
+    page.locator('[data-act=setupNext472]').click()
+    assert page.locator('#meters[open]').count()==1
+    page.locator('[data-act=setupNext472]').click()
+    assert 'Haus 500 W' in page.locator('[data-draft472]').inner_text()
+    page.locator('[data-act=setupNext472]').click()
+    assert 'sensor.one' in page.locator('[data-draft472]').inner_text()
+    assert page.evaluate('writes===0')
+    page.locator('[data-act=setupAdvanced472]').click()
+    assert page.evaluate('c.inlineEditor.a.sources[0].meters[0]==="sensor.one" && writes===0')
+    page.once('dialog',lambda dialog:dialog.accept())
     page.get_by_role('button',name='Schließen',exact=True).click()
     with page.expect_file_chooser() as picker:
         page.locator('[data-plant="import"]').click()

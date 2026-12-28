@@ -1,6 +1,6 @@
 const fs=require("fs"),assert=require("node:assert/strict");
 global.window=global;global.HTMLElement=class{};global.customElements={get(){},define(){}};
-eval(fs.readFileSync("custom_components/pv_optimizer/frontend/pv-optimierer.js","utf8").replace(/\}\)\(\);\s*$/,"global.api={runtime,displayStates,updateTree,live,screen,diagnostics,predictor,guide,commissioning,assistantView};})();"));
+eval(fs.readFileSync("custom_components/pv_optimizer/frontend/pv-optimierer.js","utf8").replace(/\}\)\(\);\s*$/,"global.api={runtime,displayStates,updateTree,live,screen,diagnostics,predictor,guide,commissioning,assistantView,hybridSuggestion472,batterySuggestion472};})();"));
 const {runtime,displayStates,updateTree,live,screen,diagnostics}=api;
 const now=Date.now(),ha={states:{},config:{},user:{is_admin:true}},c=runtime(JSON.parse(fs.readFileSync('tests/plant.json')),ha);
 const m={now,c,notes:[],hist:new Map(),met:new Map(),en:false},card={ha,c,model:m};
@@ -87,4 +87,23 @@ console.log('OK bilingual guide and generic meter examples')
   assert(html.includes('data-assist="'+assistStep+'" aria-pressed="true"'));
  }
  console.log('OK setup assistant steps, sign, units, duplication, battery, split, stale and held data')
+}
+
+{
+ const state=(v,u='W')=>({state:String(v),attributes:{unit_of_measurement:u},last_updated:new Date(now).toISOString()});
+ const states={'sensor.micro':state(49),'sensor.dc1':state(300),'sensor.dc2':state(348),'sensor.ac':state(579),'sensor.home':state(628),'sensor.grid':state(0),'sensor.bat':state(117),'sensor.soc':state(60,'%')};
+ const a={schema:2,location:'Demo',location_source:'ha',weather:false,planes:[{id:'one',name:'Micro',azimuth:180,tilt:30},{id:'two',name:'Hybrid',azimuth:165,tilt:25}],inverters:[{id:'micro',name:'Micro',kind:'Micro',limit:.8,parts:{one:.8}},{id:'hybrid',name:'Hybrid',kind:'Hybrid',limit:10,parts:{two:9.6}}],batteries:[{id:'bat',name:'Store',link:'hybrid',coupling:'DC',included:true,net:17.75,eff:95,power:'sensor.bat',soc:'sensor.soc'}],sources:[{id:'s1',name:'Micro',side:'AC',meters:['sensor.micro'],links:{micro:true}},{id:'s2',name:'Hybrid',side:'DC',convert:true,loss:0,meters:['sensor.dc1','sensor.dc2'],hybrid:false,links:{hybrid:true}}],ac:'sensor.ac',house:'sensor.home',grid:'sensor.grid',grid_mode:'signed'};
+ const calc=()=>live(runtime(a,{config:{latitude:51,longitude:7},states}),states);
+ assert(Math.abs(calc().residual-.648)<1e-8);
+ assert(!api.hybridSuggestion472(a,a.sources[0]));
+ assert(api.hybridSuggestion472(a,a.sources[1]));
+ assert(!a.sources[1].hybrid);
+ assert.equal(api.batterySuggestion472(a,a.batteries[0]),true);
+ assert.equal(api.batterySuggestion472(a,{coupling:'AC',link:'',included:false}),false);
+ a.sources[1].hybrid=true;
+ assert(Math.abs(calc().residual)<1e-8);
+ assert(Math.abs(calc().pv-.697)<1e-8);
+ assert(!api.hybridSuggestion472({...a,ac:''},a.sources[1]));
+ assert(!api.hybridSuggestion472({...a,inverters:[...a.inverters,{id:'hybrid2',kind:'Hybrid'}]},a.sources[1]));
+ console.log('OK mixed micro + 2 DC inputs, opt-in hybrid hint and unchanged PV/balance')
 }

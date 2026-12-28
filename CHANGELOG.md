@@ -1,3 +1,11 @@
+## 4.7.2b1
+
+- Geführte Ersteinrichtung in acht Schritten auf Basis des bestehenden Anlageneditors. Import, erweiterter Editor und Entwurf bleiben verfügbar.
+- Reine DC-Eingänge im Wechselrichter-Assistenten, bestätigbare Vorschläge für Hybrid-Zuordnung und Speicher sowie deutlichere Sensorhinweise.
+- Live-Plausibilitätsprüfung und Zusammenfassung vor dem zentralen Speichern. Keine automatische Korrektur von Messwerten oder bestehenden Profilen.
+- Kopierbarer How-to-Text und kopierbare Jinja-Beispiele für AC-/DC-PV, Hausleistung, Tagesbilanz, Netzrichtungen und Helper. Deutsch und Englisch.
+- Keine Änderung an Aufzeichnung, SQLite, Prognoseberechnung oder Trainingslogik. Öffentliche Testversion auf dev, Stable bleibt 4.7.1.
+
 ## 4.7.1
 
 - Direkter Admin-Zugang über **Anlage bearbeiten** und Startseite mit Einrichtung, JSON-Import und How-to.
