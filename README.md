@@ -1,7 +1,7 @@
 # PV Optimierer
 
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.3%2B-03a9f4)](https://www.home-assistant.io/)
-[![HACS](https://img.shields.io/badge/HACS-Custom%20repository-41bdf5)](https://my.home-assistant.io/redirect/hacs_repository/?owner=lukastripp&repository=pv-optimierer-ha&category=integration)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Custom%20repository-41bdf5)](https://my.home-assistant.io/redirect/hacs_repository/?owner=lukastripp&repository=pv-optimierer-ha&category=integration)
 [![MIT](https://img.shields.io/badge/License-MIT-28a78a)](LICENSE)
 
 **Wann reicht der Solarstrom für die Waschmaschine, und wie lange hält der Speicher?** PV Optimierer verbindet Messwerte aus Home Assistant mit Wetterdaten und dem Verbrauchsprofil des Haushalts. Die Karte zeigt die erwartete Erzeugung, den verbleibenden Bedarf und geeignete Zeitfenster für flexible Verbraucher.
@@ -16,7 +16,7 @@
 
 ## Inbetriebnahmeassistent
 
-Unter **Diagnose → Inbetriebnahmeassistent** die vier Schritte öffnen. Prüfe Messwerte und Einheiten, Erzeuger und Speicher, Haus- und Netzbilanz sowie Wetter und Verbrauchsprofil. Mit **Weiter** wechselst du den Schritt. **How-to** führt direkt zur passenden Erklärung. Für YAML-Ressourcen die Versionsangabe auf `?v=4.7.1` aktualisieren.
+Unter **Diagnose → Inbetriebnahmeassistent** die vier Schritte öffnen. Prüfe Messwerte und Einheiten, Erzeuger und Speicher, Haus- und Netzbilanz sowie Wetter und Verbrauchsprofil. Mit **Weiter** wechselst du den Schritt. **How-to** führt direkt zur passenden Erklärung. Für YAML-Ressourcen die Versionsangabe auf `?v=4.7.2` aktualisieren.
 
 Grün bedeutet plausibel, Blau steht für fehlende Prüfvoraussetzungen, Gelb für einen Prüfhinweis und Rot für einen konkreten Konfigurations- oder Messfehler. Für die Hausbilanz gilt der größere Wert aus 150 W und 10 % der höchsten Leistung von PV, Haus und Netz. Vergleiche bei ruhiger Last und zeitgleichen Sensorwerten. Ein aus denselben Messwerten gebildeter Haus-Helfer ist keine unabhängige Kontrolle. Auch unterschiedliche Entitäten können denselben Zähler abbilden. Hinweise auf Doppelzählung, Ladung im Hausverbrauch oder vertauschte Vorzeichen sind deshalb als Gegenprobe gedacht. Es wird nichts geschaltet, gespeichert oder automatisch umkonfiguriert.
 
@@ -33,12 +33,14 @@ Die Integration dient der Beobachtung und Planung. Sie sendet keine Schalt- oder
 
 ## Installation
 
-Ab Home Assistant 2026.3. Backend und Dashboard-Karte sind gemeinsam in der Integration enthalten. HACS ist optional.
+Ab Home Assistant 2026.3. Backend und Dashboard-Karte sind gemeinsam in der Integration enthalten. Eine manuelle Installation ist ebenfalls möglich.
 
-### Über HACS
+### Über Marketplace oder HACS
 
-1. [Repository in HACS öffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=lukastripp&repository=pv-optimierer-ha&category=integration) oder in HACS unter ⋮ → Benutzerdefinierte Repositories die URL `https://github.com/lukastripp/pv-optimierer-ha` hinzufügen. Typ **Integration**.
-2. **PV Optimierer** herunterladen und Home Assistant neu starten.
+1. [Repository in Home Assistant öffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=lukastripp&repository=pv-optimierer-ha&category=integration). Der Link öffnet ab 2026.11 den Marketplace, bei älteren Versionen HACS. Alternativ:
+   - **Ab 2026.11:** Einstellungen → Marketplace → **Per Link hinzufügen** (Add from link). `lukastripp/pv-optimierer-ha` eingeben und hinzufügen. Für benutzerdefinierte Repositories ist eine GitHub-Verbindung im Marketplace erforderlich; Home Assistant führt bei Bedarf durch die Einrichtung.
+   - **2026.3–2026.10:** In HACS unter ⋮ → Benutzerdefinierte Repositories die URL `https://github.com/lukastripp/pv-optimierer-ha` hinzufügen. Typ **Integration**.
+2. **PV Optimierer** im Marketplace installieren bzw. in HACS herunterladen und Home Assistant neu starten.
 3. Unter Einstellungen → Geräte & Dienste → Integration hinzufügen **PV Optimierer** auswählen. Bei einer vorhandenen Einrichtung diesen Schritt überspringen.
 4. Ab 4.7.0 die Oberfläche neu laden und **PV Optimierer** in der Seitenleiste öffnen. Für 4.6.1 gilt der manuelle Weg unten.
 
@@ -52,10 +54,10 @@ Das Backend kopiert beim Einrichten die mitgelieferte Karte nach `/config/www/co
 
 Im üblichen Speichermodus wird das JavaScript-Modul automatisch registriert. Die Integration richtet eine bearbeitbare Ansicht **PV Optimierer** unter `/pv-optimierer` ein. Ein vorhandenes Dashboard mit demselben Namen oder Pfad hat Vorrang. Bei einem eigenen Dashboard mit anderem Namen kann ein zweiter Eintrag erscheinen. Im Seitenleisten-Editor lässt er sich ausblenden. Bei der Deaktivierung verschwindet das automatisch angelegte Panel. Die gespeicherte Ansicht bleibt beim Neuladen erhalten.
 
-### Erster Start ab 4.7.1
+### Erster Start (4.7.2)
 
 1. Im Dashboard als Administrator **Einrichtung starten** wählen oder über **Konfiguration importieren** ein Anlagenprofil als JSON laden. Der Import öffnet einen Entwurf.
-2. Standort und Wetter prüfen. Unter **Meine PV-Anlage** die Wechselrichter mit ihren Dachflächen verbinden. Speicher sind optional. Unter **Energiebilanz & Sensoren** die Messwerte zuordnen.
+2. Acht Schritte führen durch Standort, Wechselrichter und Dachflächen, reine PV-Quellen, optionalen Speicher, Netzanschluss, Hausleistung, Live-Prüfung und Zusammenfassung. Der vorhandene Wechselrichter-Assistent unterstützt auch gruppierte DC-Eingänge. Hybrid- und Speichervorschläge vor dem Übernehmen bestätigen. Der erweiterte Editor bleibt jederzeit zugänglich und behält den Entwurf.
 3. **Speichern & synchronisieren** übernimmt die Anlage zentral für alle Karten und öffnet die Übersicht. Kein zweites Speichern in Home Assistant nötig. Unter **Diagnose → Inbetriebnahmeassistent** die Bilanz prüfen.
 
 Später oben **⚙ Anlage bearbeiten** wählen. Der Home-Assistant-Stift bleibt für die Anordnung der Karten und die Kartensprache zuständig. Bei einem Konfigurationsfehler direkt nach Installation oder Update zuerst die Oberfläche vollständig neu laden (am PC Strg + F5).
@@ -69,7 +71,7 @@ Home Assistant und `/config/pv_optimizer.sqlite3` vor dem Update sichern. Integr
 - Im YAML-Ressourcenmodus die Ressource selbst als `type: module` eintragen und Home Assistant neu starten. Bei Bedarf denselben Pfad im Speichermodus als JavaScript-Modul ergänzen.
 
 ```text
-/local/community/pv-optimierer/pv-optimierer.js?v=4.7.1
+/local/community/pv-optimierer/pv-optimierer.js?v=4.7.2
 ```
 
 Für **Version 4.6.1** unter Ressourcen einmalig `/pv_optimizer/pv-optimierer.js?v=4.6.1` als JavaScript-Modul eintragen. Im eigenen Dashboard die Karte manuell hinzufügen. Das geht auch ab 4.7.0.
@@ -78,6 +80,12 @@ Für **Version 4.6.1** unter Ressourcen einmalig `/pv_optimizer/pv-optimierer.js
 type: custom:pv-optimierer
 pv_language: auto
 ```
+
+## Update auf 4.7.2
+
+Vor dem Update eine Sicherung erstellen. In HACS oder im Marketplace **4.7.2** installieren, Home Assistant neu starten und das Dashboard vollständig neu laden. Wer bereits Beta 3 verwendet, kann die vorhandene Konfiguration weiterverwenden.
+
+Unter How-to → Template-Beispiele gibt es kopierbare neutrale Jinja-Vorlagen. Einheiten, Geräteklasse, Zustandsklasse und Zuordnung im PV Optimierer stehen bei jedem Beispiel. DC-Rohwerte und AC-Äquivalent sauber trennen. Hausenergie aus AC-Tageszählern nur bei passenden Messgrenzen und bestätigtem Verhalten während Netzladung berechnen. Bei Unsicherheit Hausleistung integrieren und täglich zählen. Bestehende Profile werden nicht automatisch geändert.
 
 ## Sensoren und Datenqualität
 
@@ -104,3 +112,22 @@ Die eigene Datenbank enthält unter anderem Anlagenprofil, Sensorbezeichnungen, 
 ## Projekt
 
 Entwicklung und Pflege durch [@lukastripp](https://github.com/lukastripp). Freie Software unter der [MIT-Lizenz](LICENSE). Unabhängiges Community-Projekt.
+
+
+## 4.7.2b2
+
+PV-Erzeugungsquellen → PV-Ruhemodus → Nachts „nicht verfügbar“ als 0 W werten. Optional für reine PV-Leistung. Bei Sonnenhöhe ≤ 0° zählt der Optimierer unavailable als angenommenen Nullwert in Anzeige und Minutenaufzeichnung. Ein Ausfall ist dann nachts nicht erkennbar. Fehlende Entitäten, unknown und Tageswerte bleiben unverändert. Home-Assistant-Templates benötigen eine eigene Behandlung.
+
+### Hybrid-Wechselrichter mit gemeinsamem AC-Sensor
+
+Wenn reine PV-Sensoren verfügbar sind, nutze sie (z. B. DC1 + DC2 oder Summe der PV-DC-Eingänge). Ein kombinierter Wert wie Solar Power kann je nach Gerät auch Batterieenergie enthalten. Nur bei fehlender reiner PV-Messung die Messart **Hybrid AC · Batteriekorrektur** wählen.
+
+1. Einen vorzeichenbehafteten AC-Saldo des Wechselrichters je Quelle auswählen. Plus bedeutet AC-Abgabe, Minus AC-Aufnahme. Bei umgekehrtem Vorzeichen die entsprechende Option setzen.
+2. Unter Messwerte den Hybrid-AC-Saldo für die Hausbilanz angeben; der gleiche Sensor darf hierfür verwendet werden. Bei mehreren Hybridgeräten muss der Hausbilanz-Saldo alle darin eingeschlossenen Geräte erfassen.
+3. Genau einen aktiven Wechselrichter verknüpfen. Unter Speicher alle in diesem Saldo enthaltenen Akkus demselben Wechselrichter zuordnen, Leistungsentität(en) und Kopplung angeben und „Bereits im AC-Saldo enthalten“ bestätigen. Einen unabhängigen AC-Speicher nur zuordnen, wenn sein Fluss tatsächlich im gewählten AC-Messpunkt enthalten ist.
+4. Bei DC-Kopplung den Wechselrichter-Wandlungsverlust einstellen (z. B. 3 %). Die Batterieleistung muss an der jeweiligen AC- oder DC-Seite gemessen sein; positive Werte bedeuten Entladung. Der Wirkungsgrad des Speichers wird hier nicht nochmals abgezogen. Bei AC-Speichern wird der gemessene AC-Fluss berücksichtigt.
+5. Keine Ruhemodus-Option für einen gemischten Sensor. Ein optionaler Tageszähler muss reine PV-Energie als AC-Äquivalent liefern.
+
+Die Schätzung verwendet zusammengehörige zeitnahe Rohwerte (höchstens 180 s alt, maximal 60 s Zeitversatz). Bei negativer AC-Leistung wird der AC/DC-Wirkungsgrad in Laderichtung berücksichtigt. Bei DC-Ladung direkt aus PV zählt die gespeicherte Energie zum geschätzten PV-Ertrag. Kleine Abweichungen bis 50–150 W bei aktivem Speicher werden als Null toleriert; größere negative Residuen oder fehlende Werte bleiben Datenlücken. Teillast, Eigenverbrauch und Sensorzeitversatz begrenzen die Genauigkeit.
+
+Die Schätzung erscheint als solche in der Anzeige und wird je Minute unter einer separaten internen Kennung `pv_estimate.*` in SQLite geführt. Änderungen von Messpunkt, Kopplung, Vorzeichen oder Verlust erzeugen eine neue Kennung. Rohmessungen, bestehende Revisionen und Prognosearchive bleiben bestehen. Frühere Rohwerte werden nicht nachträglich als geschätzte PV umgedeutet; vor der Umstellung kann die neue PV-Reihe Lücken haben. Training, Vergleich und Archiv verwenden die separat erfasste Schätzung. Die neue Kachel Speicherleistung zeigt den saldierten Speicherfluss als AC-Äquivalent; der Ladezustand ist getrennt sichtbar.

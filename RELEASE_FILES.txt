@@ -57,3 +57,4 @@ tests/run.py
 tests/test460.py
 tests/ui.cjs
 tests/view460.cjs
+tests/templates472.py

@@ -77,3 +77,99 @@ for i in range(6):
 assert d['grid_cycles'][0]['confirmed']
 print('OK sleeping OpenDTU')
 print('OK hybrid and AC, split meters, appliance and solar exclusions, taper, pause, training guard')
+
+def test_night_idle():
+    from types import SimpleNamespace
+    from datetime import datetime
+    from custom_components.pv_optimizer.conditions import night_zeros
+    key='sensor.micro'
+    src=dict(quiet=True,quiet_unavailable=True,meters=[key])
+    plant=dict(planes=[],inverters=[],batteries=[],sources=[src],quiet_pv=[key])
+    data=dict(plant=plant,profile=dict(latitude=51.21,longitude=7.87))
+    state=SimpleNamespace(state='unavailable',attributes={})
+    winter=datetime.fromisoformat('2026-12-29T07:50:00+01:00').timestamp()
+    summer=datetime.fromisoformat('2026-06-29T07:50:00+02:00').timestamp()
+    def read(t=winter):return night_zeros(data,lambda _:state,t)
+    assert read()=={key} and not read(summer)
+    assert not night_zeros(data,lambda _:None,winter)
+    with tempfile.TemporaryDirectory() as folder:
+        path=Path(folder)/'night.sqlite3'
+        localdb.record(path,{},winter,read())
+        localdb.record(path,{key:.04},winter+60)
+        localdb.record(path,{},winter+60,read())
+        with localdb.connect(path) as db:
+            assert db.execute('select kw from power order by minute').fetchall()==[(0,),(.04,)]
+    for v in ('unknown','0','30'):
+        state.state=v
+        assert not read()
+    state.state='unavailable'
+    src['quiet_unavailable']=False
+    assert not read()
+    src['quiet_unavailable']=True
+    plant['house']=key
+    assert not read()
+test_night_idle()
+
+def test_mixed_hybrid():
+    from datetime import datetime
+    from custom_components.pv_optimizer import sources as src
+    p=deepcopy(a)
+    next(x for x in p['planes'] if x['id']=='vw')['active']=True
+    p['sources']=[dict(id='micro',name='Micro',side='AC',meters=['sensor.pv'],links={'wr1':True}),
+                  dict(id='hybrid',name='Hybrid',side='HYBRID_AC',meters=['sensor.ac'],links={'hybridK':True},loss=3,hybrid=True,learn=True)]
+    p['sources'][0]['links']={}
+    p['batteries'][0]['link']='hybridK'
+    p['batteries'][0]['included']=True
+    validate(p,ha.config)
+    s=p['sources'][1]
+    key=s['estimate_id']
+    assert key.startswith(src.ESTIMATE_PREFIX) and src.ids(p)==['sensor.pv',key]
+    assert set(src.inputs(p,s))=={'sensor.ac','sensor.bat'}
+    assert src.weights(p)=={'sensor.pv':1,key:1}
+    cases=[(5,0,5),(.4365,.45,0),(.33,.36,0),(-6,-5.82,0),(-4,-4.88,.97),
+           (1,-3,3.91),(5,2,3.06),(1,3,None)]
+    for ac,bat,expected in cases:
+        vals={'sensor.ac':ac,'sensor.bat':bat}
+        value=src.estimate(p,s,vals)
+        assert value is None if expected is None else abs(value-expected)<1e-8,(ac,bat,value,expected)
+    t=time.time()
+    vals={'sensor.ac':.33,'sensor.bat':.36,'sensor.pv':.02}
+    def state(id):
+        return NS(state=str(vals[id]*1000),attributes={'unit_of_measurement':'W'},
+                  last_reported=datetime.fromtimestamp(t)) if id in vals else None
+    assert src.calculate_estimates(p,vals,state,t)=={key:0.}
+    assert l.sample(p,state)=={'@':.02,'hybrid':0.}
+    assert src.calculate_estimates(p,vals,state,t+181)=={}
+    vals.pop('sensor.bat')
+    assert not src.calculate_estimates(p,vals,state,t) and '@' not in l.sample(p,state)
+    vals['sensor.bat']=.36
+    p['batteries'][0]['coupling']='AC'
+    validate(p,ha.config);assert key!=s['estimate_id']
+    assert abs(src.estimate(p,s,{'sensor.ac':5,'sensor.bat':2})-3)<1e-9
+    assert src.estimate(p,s,{'sensor.ac':-6,'sensor.bat':-6})==0
+    p['batteries'][0]['coupling']='DC'
+    validate(p,ha.config);assert key==s['estimate_id']
+    for tweak in [dict(hybrid=False),dict(quiet=True),dict(meters=['sensor.grid']),dict(links={}),dict(meters=['sensor.ac','sensor.other'])]:
+        broken=deepcopy(p);broken['sources'][1].update(tweak)
+        try:validate(broken,ha.config)
+        except ValueError:pass
+        else:raise AssertionError(tweak)
+    for k,v in [('flip',True),('coupling','AC'),('included',False)]:
+        other=deepcopy(p);other['batteries'][0][k]=v
+        if k=='included':
+            try:validate(other,ha.config)
+            except ValueError:continue
+            raise AssertionError('missing included')
+        validate(other,ha.config);assert other['sources'][1]['estimate_id']!=key
+    with tempfile.TemporaryDirectory() as folder:
+        path=Path(folder)/'mixed.sqlite3'
+        begin=int(t//3600)*3600-3600
+        for minute in range(60):
+            powers={'sensor.ac':-6,'sensor.bat':-5.82} if minute<30 else {'sensor.ac':3,'sensor.bat':0}
+            localdb.record(path,{**powers,key:src.estimate(p,s,powers)},begin+minute*60)
+        rows=localdb.hourly(path,t,localdb.sensors(p))
+        assert rows[key][0]['mean']==1.5
+        assert rows['sensor.ac'][0]['mean']==-1.5
+        assert rows['sensor.bat'][0]['mean']<0
+    print('OK hybrid signed AC, DC/AC batteries, grid charge, direct charging, no double count, freshness and per-minute estimates')
+test_mixed_hybrid()

@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 from statistics import mean
 from .plant import active, number
 from .learning import meters
-from .sources import weights
+from .sources import weights, raw_mixed, ESTIMATE_PREFIX
 from .timeline import matches,weather
 
 def hours(day,zone):
@@ -24,6 +24,7 @@ def snapshot(d,result,now):
     # Only independently metered AC branches are comparable to AC generation.
     branches={p['id']:p['sensor'] for p in ps.values() if p.get('sensor') and p.get('side','AC')=='AC'}
     branches.update({i['id']:i['sensor'] for i in inv if i.get('sensor')})
+    branches={k:v for k,v in branches.items() if v not in raw_mixed(a)}
     cap=a.get('ac_limit') or 1e9
     def totals(row):
         base,manual,parts,_=row[:4]
@@ -90,7 +91,8 @@ async def settle(hass,d,now,path=None):
             from .localdb import hourly
             local=await hass.async_add_executor_job(hourly,path,now,args['statistic_ids'])
         try:
-            response=await hass.services.async_call('recorder','get_statistics',args,blocking=True,return_response=True)
+            raw_ids=[k for k in args['statistic_ids'] if not k.startswith(ESTIMATE_PREFIX)]
+            response=await hass.services.async_call('recorder','get_statistics',{**args,'statistic_ids':raw_ids},blocking=True,return_response=True) if raw_ids else {}
         except Exception:
             if not local:raise
             response={}

@@ -1,3 +1,35 @@
+## 4.7.2
+
+Diese stabile Version übernimmt den Funktionsstand von 4.7.2 Beta 3.
+
+- Geführte Ersteinrichtung in acht Schritten mit Live-Prüfung, Zusammenfassung und kopierbaren Template-Beispielen.
+- Reine PV-Quellen können im Ruhemodus nachts „nicht verfügbar“ als 0 W behandeln. Diese Option kann nächtliche Sensorausfälle verdecken.
+- „Hybrid AC mit Batteriekorrektur“ schätzt die PV-Leistung aus dem gemeinsamen AC-Ausgang und den zugeordneten Speicherleistungen. Bei fehlenden oder widersprüchlichen Messungen bleiben Lücken.
+- Ladezustand und Speicherleistung erscheinen in getrennten Kacheln. Bei Dunkelheit weist das Dashboard auf mögliche Verwechslungen von PV und Batterieentladung hin.
+- Die Hybrid-Schätzwerte werden separat für Verlauf und Training aufgezeichnet. Rohdaten und frühere Revisionen bleiben erhalten. Alte Messwerte werden nicht rückwirkend korrigiert.
+
+Nach dem Update Home Assistant neu starten und das Dashboard vollständig neu laden.
+
+## 4.7.2b3
+
+- Neue Messart Hybrid AC mit Batteriekorrektur für saldierte AC-Ausgänge. Verknüpfte AC- und DC-Speicher, beide Energieflussrichtungen, direkte DC-Ladung sowie getrennte Lade- und Entladeentitäten berücksichtigt.
+- Hybrid-Schätzung ausdrücklich als angenäherte PV-Leistung gekennzeichnet. Bei fehlenden, veralteten oder stark widersprüchlichen Werten bleibt eine Datenlücke. Reine PV-Sensoren unverändert.
+- Pro Messdefinition getrennte PV-Schätzreihe in der vorhandenen SQLite-Leistungstabelle. Rohwerte und frühere Revisionen bleiben erhalten; keine nachträgliche Umdeutung gemischter Messwerte. Prognosevergleich und Lernen nutzen die neue Reihe.
+- Separate Kacheln für Ladezustand und saldierte Speicherleistung als AC-Äquivalent.
+- Plausibilitätswarnung bei positiver reiner PV-Messung während Dunkelheit und Entladung eines zugeordneten Speichers. DE/EN How-to und Einrichtungsdialog ergänzt.
+
+## 4.7.2b2
+
+- PV-Erzeugungsquellen → PV-Ruhemodus → Nachts „nicht verfügbar“ als 0 W werten. Optional für reine PV-Leistung. Bei Sonnenhöhe ≤ 0° zählt der Optimierer unavailable als angenommenen Nullwert in Anzeige und Minutenaufzeichnung. Ein Ausfall ist dann nachts nicht erkennbar. Fehlende Entitäten, unknown und Tageswerte bleiben unverändert. Home-Assistant-Templates benötigen eine eigene Behandlung.
+
+## 4.7.2b1
+
+- Geführte Ersteinrichtung in acht Schritten auf Basis des bestehenden Anlageneditors. Import, erweiterter Editor und Entwurf bleiben verfügbar.
+- Reine DC-Eingänge im Wechselrichter-Assistenten, bestätigbare Vorschläge für Hybrid-Zuordnung und Speicher sowie deutlichere Sensorhinweise.
+- Live-Plausibilitätsprüfung und Zusammenfassung vor dem zentralen Speichern. Keine automatische Korrektur von Messwerten oder bestehenden Profilen.
+- Kopierbarer How-to-Text und kopierbare Jinja-Beispiele für AC-/DC-PV, Hausleistung, Tagesbilanz, Netzrichtungen und Helper. Deutsch und Englisch.
+- Keine Änderung an Aufzeichnung, SQLite, Prognoseberechnung oder Trainingslogik. Öffentliche Testversion auf dev, Stable bleibt 4.7.1.
+
 ## 4.7.1
 
 - Direkter Admin-Zugang über **Anlage bearbeiten** und Startseite mit Einrichtung, JSON-Import und How-to.

@@ -212,7 +212,7 @@ async def diagnostic_test():
         report=received[-1]['database']
         assert report['write']['count']==report['total']==1 and report['write']['success']
         assert report['meters']['sensor.a']['last']
-        assert received[-1]['version']=='4.7.1'
+        assert received[-1]['version']=='4.7.2'
         w.data['plant']={'grid':'sensor.g'}
         t=int(time.time()//3600)*3600-3600
         for i in range(60):
@@ -227,7 +227,7 @@ async def diagnostic_test():
         assert received[-1]=='unauthorized'
         print('OK SQLite admin and guest access')
         print('OK SQLite to hours WebSocket with old signed profile and alternating power')
-        print('OK 548 W sensor to SQLite to WebSocket, opt-in diagnostics, version 4.7.1')
+        print('OK 548 W sensor to SQLite to WebSocket, opt-in diagnostics, version 4.7.2')
 asyncio.run(diagnostic_test())
 
 def test43():
@@ -278,7 +278,7 @@ def test431():
         try:validate(q,ha.config)
         except ValueError:continue
         raise AssertionError(invalid)
-    print('OK 4.7.1 model signatures, grouped samples, SQLite IDs, duplicate and hybrid safeguards')
+    print('OK 4.7.2 model signatures, grouped samples, SQLite IDs, duplicate and hybrid safeguards')
 test431()
 
 def test432():
@@ -295,5 +295,5 @@ def test432():
         try:validate({**p,**invalid},ha.config)
         except ValueError:continue
         raise AssertionError(invalid)
-    print('OK 4.7.1 old profile precedence, split profile validation, unchanged learning signatures')
+    print('OK 4.7.2 old profile precedence, split profile validation, unchanged learning signatures')
 test432()

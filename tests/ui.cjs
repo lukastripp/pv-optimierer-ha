@@ -47,7 +47,7 @@ assert.equal(english('Erzeugung & Verbrauch'),'Generation & load');
 assert.equal(english('Übersicht'),'Overview');
 assert.equal(english('Wechselrichter'),'Inverter');
 for(const en of [false,true]){
- const help=guide(en);assert.equal(help.match(/<details/g).length,33);assert(help.includes(en?'Backup &amp; restore':'Sichern &amp; Wiederherstellen'));
+ const help=guide(en);assert.equal(help.match(/<details/g).length,42);assert(help.includes(en?'Backup &amp; restore':'Sichern &amp; Wiederherstellen'));
  assert(help.includes('class="helpbox setup"')&&help.includes('class="helpbox manual"'));
  const titles=en?['Overview','Arrays','Hours','14 days','How-To','Diagnostics']:['Übersicht','Teilflächen','Stunden','14 Tage','How-To','Diagnose'];
  titles.forEach((v,i)=>{
@@ -99,7 +99,7 @@ const stats=api.cycleStats({batteries:[{id:'p',ein:'i',eout:'o',soc:'s',net:10}]
 assert.equal(stats.p.eff,90);assert.equal(stats.p.loss,1);
 assert(api.archiveView({archive:{rows:[['date',0,1,3,3,2,2,true]]}},false).includes('date'));
 assert.equal(api.timing({pv:['sensor.a'],grid:'sensor.b',extras:[],batteries:[]},{'sensor.a':{last_updated:new Date(now-300000).toISOString()},'sensor.b':{last_updated:new Date(now).toISOString()}},now).lag,300);
-console.log('OK · 33 help chapters, meter timing, archive view and efficiency');
+console.log('OK · 42 help chapters, meter timing, archive view and efficiency');
 let events=[],count=0;
 const dummy={scrollTop:0,querySelectorAll:()=>[],querySelector:()=>({}),getElementById:()=>null};
 const ed=Object.assign(Object.create(PVEditor.prototype),{h,a,raw,d:{revision:0,versions:[]},shadowRoot:dummy,dispatchEvent:e=>events.push(e)});
@@ -214,7 +214,7 @@ console.log('OK database view EN/DE and write errors')
 }
 {
  const src={...api.newSource('Test'),side:'DC',convert:true,meters:['sensor.test']};
- const preview={},slider={},box={dataset:{conversion:'sources.0.'},querySelector:()=>slider};
+ const preview={},slider={},box={dataset:{conversion:'sources.0.'},querySelector:q=>q==='[data-loss]'?slider:null};
  const editor=Object.assign(Object.create(PVEditor.prototype),{raw,h:{...h,states:{'sensor.test':{state:'1000',attributes:{unit_of_measurement:'W'}}}},a:{sources:[src]},shadowRoot:{querySelectorAll:s=>s==='[data-conversion]'?[box]:[],querySelector:s=>s.startsWith('[data-estimate')?preview:null}});
  editor.check();assert.equal(box.hidden,false);assert.equal(slider.hidden,false);assert(preview.textContent.includes('970 W AC'));
  src.loss=2;editor.check();assert(preview.textContent.includes('980 W AC'));
@@ -241,7 +241,7 @@ console.log('OK database view EN/DE and write errors')
  assert(!api.selectWindow(rows([1,null,1]),start,2).alternative);
  assert(!api.selectWindow(rows([1,1]),start+1,2).best);
  assert.equal(api.selectWindow(rows([2,-1]),start,2).alternative.deficit,1);
- console.log('OK 4.7.1 click dispatch, durations, surplus, deficit, gaps and partial hours')
+ console.log('OK 4.7.2 click dispatch, durations, surplus, deficit, gaps and partial hours')
 }
 for(const en of [false,true]){
  const doc=api.guide(en);
@@ -249,9 +249,9 @@ for(const en of [false,true]){
  assert.equal((doc.match(/data-detail="setup-5[0-5]"/g)||[]).length,6);
  assert(doc.includes(en?'Gold outline':'Gelber Rahmen'));
  assert(doc.includes('sensor.hausverbrauch_heute')&&doc.includes('sensor.pv_erzeugung_tag'));
- assert.equal(new Set([...doc.matchAll(/data-detail="([^"]+)"/g)].map(m=>m[1])).size,33);
+ assert.equal(new Set([...doc.matchAll(/data-detail="([^"]+)"/g)].map(m=>m[1])).size,42);
 }
-console.log('OK DE/EN helper examples, 33 unique topics, PV legend')
+console.log('OK DE/EN helper examples, 42 unique topics, PV legend')
 {
  const profile={...migrate(raw,h),ac:'',batteries:[],grid:'sensor.g',import:'sensor.i',export:'sensor.e'};
  const t=Date.UTC(2026,11,24,8),now=t+3600000;
@@ -293,7 +293,7 @@ console.log('OK DE/EN helper examples, 33 unique topics, PV legend')
  editor.check();assert(panels[0].hidden&&!panels[1].hidden&&preview.textContent.includes('850'));
  a.grid_mode='signed';editor.check();assert(!panels[0].hidden&&panels[1].hidden&&preview.textContent.includes('623'));
  assert.equal(a.export,'sensor.e');
- console.log('OK 4.7.1 signed and split live + history, polarity, inactive inputs, net-only recorder, editor preview and switching');
+ console.log('OK 4.7.2 signed and split live + history, polarity, inactive inputs, net-only recorder, editor preview and switching');
 }
 {
  const stub={...dummy},editor=Object.assign(Object.create(PVEditor.prototype),{h,raw,a:migrate(raw,h),d:{revision:9,versions:[]},shadowRoot:stub});

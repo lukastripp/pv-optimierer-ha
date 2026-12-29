@@ -44,7 +44,7 @@ def grid_keys(plant):
     mode=plant.get('grid_mode') or ('signed' if plant.get('grid') else 'split')
     return ('grid',) if mode=='signed' else ('import','export')
 
-def sensors(plant):
+def sensors(plant,estimates=True):
     ids=set(plant.get('pv') or [])
     if 'sources' in plant:
         ids={m for s in plant['sources'] if s.get('active',True) for m in s['meters']}
@@ -57,11 +57,14 @@ def sensors(plant):
     for b in plant.get('batteries',[]):
         if b.get('active',True):
             ids.update(b.get(k) for k in ('power','charge','discharge'))
+    if estimates:
+        from .sources import estimate_ids
+        ids.update(estimate_ids(plant))
     return ids - {None,""}
 
 def capture(plant,get,reasons=None):
     if reasons is None: reasons={}
-    ids=sensors(plant)
+    ids=sensors(plant,estimates=False)
     values={}
     for key in ids:
         if not key:
@@ -82,11 +85,13 @@ def capture(plant,get,reasons=None):
             reasons[key]="unit" if not factor else "invalid"
     return values
 
-def record(path,values,ts):
+def record(path,values,ts,inferred=()):
     minute=int(ts//60)
     with connect(path) as db:
         db.executemany("INSERT OR REPLACE INTO power VALUES(?,?,?)",[(minute,k,x) for k,x in values.items()])
 
+        # A real sample always wins, regardless of write order within a minute.
+        db.executemany("INSERT OR IGNORE INTO power VALUES(?,?,0)",[(minute,k) for k in inferred])
         db.execute("CREATE TABLE IF NOT EXISTS growth(hour INTEGER PRIMARY KEY, size INTEGER)")
         hour=minute//60
         db.execute("INSERT OR IGNORE INTO growth VALUES(?,?)",(hour,pragma(db,"page_count")*pragma(db,"page_size")))

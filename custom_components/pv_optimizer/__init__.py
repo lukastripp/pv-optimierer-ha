@@ -20,7 +20,7 @@ from .archive import snapshot, settle, summary
 from .learning import sample, train, forecast, report
 from copy import deepcopy
 from statistics import mean
-VERSION="4.7.1"
+VERSION="4.7.2"
 H = 3600
 URL = "https://api.open-meteo.com/v1/forecast"
 FIELDS = "temperature_2m,cloud_cover,shortwave_radiation,wind_speed_10m"
@@ -235,7 +235,8 @@ class Weather:
         if not a or not d['history'] or d.get('seeded')==d['revision']:return
         ps,inv=active(a)
         if not any(o.get('learn') for o in [a,*ps.values(),*inv,*a.get('sources',[])]):return
-        ids={s for group in meters(a,ps,inv).values() for s in group}
+        from .sources import ESTIMATE_PREFIX
+        ids={s for group in meters(a,ps,inv).values() for s in group if not s.startswith(ESTIMATE_PREFIX)}
         if a.get('block'):ids.add(a['block'])
         if not ids:return
         try:
@@ -340,11 +341,18 @@ class Weather:
                 if values.get(key,0)!=0 or conditions.conditions(self.data,ts)['mode']=='day':
                     values.pop(key,None)
                     reasons[key]='stale' 
-            self.db_write.update(attempt=ts,reasons=reasons,count=len(values))
+            inferred=conditions.night_zeros(self.data,self.hass.states.get,ts) & reasons.keys()
+            for key in inferred:
+                reasons.pop(key)
+            from .sources import calculate_estimates, estimate_ids
+            derived=calculate_estimates(plant,values,self.hass.states.get,ts)
+            values.update(derived)
+            for key in estimate_ids(plant)-derived.keys():reasons[key]='estimate'
+            self.db_write.update(attempt=ts,reasons=reasons,count=len(values)+len(inferred),inferred=sorted(inferred),estimated=sorted(derived))
             try:
-                await self.hass.async_add_executor_job(localdb.record,self.store.path,values,ts)
+                await self.hass.async_add_executor_job(localdb.record,self.store.path,values,ts,inferred)
                 self.db_write.update(error=None,ms=round((time.time()-ts)*1000,1))
-                if values:
+                if values or inferred:
                     self.db_write['success']=time.time()
             except (OSError,localdb.sqlite3.Error) as err:
                 self.db_write.update(error=type(err).__name__,lastError=type(err).__name__,failure=ts)
@@ -364,7 +372,7 @@ class Weather:
             if not self.cfg['enabled']:return
             ts=time.time()
             if isinstance(self.store,localdb.LocalStore):
-                fresh={k:v for k,v in values.items() if ts-(conditions.reported(self.hass.states.get(k)) or 0)<=180} if d['plant'].get('snow_auto') else {}
+                fresh={k:v for k,v in values.items() if k in derived or ts-(conditions.reported(self.hass.states.get(k)) or 0)<=180} if d['plant'].get('snow_auto') else {}
                 change=timeline.observe_snow(d,fresh,self.result,ts)
                 if change or any(ts-120<e['end']<=ts for e in d.get('snow',{}).values()):
                     await self.calculate()
