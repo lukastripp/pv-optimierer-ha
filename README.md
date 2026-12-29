@@ -1,7 +1,7 @@
 # PV Optimierer
 
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.3%2B-03a9f4)](https://www.home-assistant.io/)
-[![HACS](https://img.shields.io/badge/HACS-Custom%20repository-41bdf5)](https://my.home-assistant.io/redirect/hacs_repository/?owner=lukastripp&repository=pv-optimierer-ha&category=integration)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Custom%20repository-41bdf5)](https://my.home-assistant.io/redirect/hacs_repository/?owner=lukastripp&repository=pv-optimierer-ha&category=integration)
 [![MIT](https://img.shields.io/badge/License-MIT-28a78a)](LICENSE)
 
 **Wann reicht der Solarstrom für die Waschmaschine, und wie lange hält der Speicher?** PV Optimierer verbindet Messwerte aus Home Assistant mit Wetterdaten und dem Verbrauchsprofil des Haushalts. Die Karte zeigt die erwartete Erzeugung, den verbleibenden Bedarf und geeignete Zeitfenster für flexible Verbraucher.
@@ -33,12 +33,14 @@ Die Integration dient der Beobachtung und Planung. Sie sendet keine Schalt- oder
 
 ## Installation
 
-Ab Home Assistant 2026.3. Backend und Dashboard-Karte sind gemeinsam in der Integration enthalten. HACS ist optional.
+Ab Home Assistant 2026.3. Backend und Dashboard-Karte sind gemeinsam in der Integration enthalten. Eine manuelle Installation ist ebenfalls möglich.
 
-### Über HACS
+### Über Marketplace oder HACS
 
-1. [Repository in HACS öffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=lukastripp&repository=pv-optimierer-ha&category=integration) oder in HACS unter ⋮ → Benutzerdefinierte Repositories die URL `https://github.com/lukastripp/pv-optimierer-ha` hinzufügen. Typ **Integration**.
-2. **PV Optimierer** herunterladen und Home Assistant neu starten.
+1. [Repository in Home Assistant öffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=lukastripp&repository=pv-optimierer-ha&category=integration). Der Link öffnet ab 2026.11 den Marketplace, bei älteren Versionen HACS. Alternativ:
+   - **Ab 2026.11:** Einstellungen → Marketplace → **Per Link hinzufügen** (Add from link). `lukastripp/pv-optimierer-ha` eingeben und hinzufügen. Für benutzerdefinierte Repositories ist eine GitHub-Verbindung im Marketplace erforderlich; Home Assistant führt bei Bedarf durch die Einrichtung.
+   - **2026.3–2026.10:** In HACS unter ⋮ → Benutzerdefinierte Repositories die URL `https://github.com/lukastripp/pv-optimierer-ha` hinzufügen. Typ **Integration**.
+2. **PV Optimierer** im Marketplace installieren bzw. in HACS herunterladen und Home Assistant neu starten.
 3. Unter Einstellungen → Geräte & Dienste → Integration hinzufügen **PV Optimierer** auswählen. Bei einer vorhandenen Einrichtung diesen Schritt überspringen.
 4. Ab 4.7.0 die Oberfläche neu laden und **PV Optimierer** in der Seitenleiste öffnen. Für 4.6.1 gilt der manuelle Weg unten.
 
@@ -81,7 +83,7 @@ pv_language: auto
 
 ## Beta testen
 
-In HACS beim PV Optimierer die verfügbare Version **v4.7.2b1** auswählen (gegebenenfalls Pre-Releases anzeigen). Vor der Installation sichern, HA neu starten und das Frontend vollständig neu laden. 4.7.1 bleibt auf main das stabile Release.
+Im Marketplace unter Einstellungen → Geräte & Dienste → Marketplace den Geräteeintrag für **PV Optimierer** öffnen, die Pre-Release-Entität aktivieren und den Schalter einschalten. In HACS beim Repository gegebenenfalls Pre-Releases anzeigen. Anschließend **v4.7.2b1** auswählen. Vor der Installation sichern, HA neu starten und das Frontend vollständig neu laden. 4.7.1 bleibt auf main das stabile Release.
 
 Unter How-to → Template-Beispiele gibt es kopierbare neutrale Jinja-Vorlagen. Einheiten, Geräteklasse, Zustandsklasse und Zuordnung im PV Optimierer stehen bei jedem Beispiel. DC-Rohwerte und AC-Äquivalent sauber trennen. Hausenergie aus AC-Tageszählern nur bei passenden Messgrenzen und bestätigtem Verhalten während Netzladung berechnen. Bei Unsicherheit Hausleistung integrieren und täglich zählen. Bestehende Profile werden nicht automatisch geändert.
 
