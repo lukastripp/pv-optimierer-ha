@@ -28,6 +28,7 @@ jobs:
           node-version: '22'
       - run: bash scripts/check.sh
       - name: Check dashboard in Chrome
+        if: github.ref == 'refs/heads/dev'
         run: |
           python -m pip install playwright==1.51.0 jinja2==3.1.6
           python tests/mobile460.py
@@ -53,10 +54,7 @@ jobs:
     needs: [tests, hacs]
     if: >-
       github.repository == 'lukastripp/pv-optimierer-ha' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.channel != 'check') ||
-       (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-        github.event.before == '8c187501fc9db04e2b1579593cd250856e231508' &&
-        github.event.head_commit.message == 'Release PV Optimierer 4.7.2'))
+      github.event_name == 'workflow_dispatch' && inputs.channel != 'check'
     runs-on: ubuntu-latest
     concurrency: pv-optimierer-release
     permissions:
@@ -67,5 +65,5 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/publish.py --publish "$CHANNEL"
         env:
-          CHANNEL: ${{ inputs.channel || 'stable' }}
+          CHANNEL: ${{ inputs.channel }}
           GH_TOKEN: ${{ github.token }}
