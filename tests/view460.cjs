@@ -156,3 +156,31 @@ console.log('OK bilingual guide and generic meter examples')
  assert(result[1].items.some(x=>x.message.includes('PV bei Dunkelheit')));
  console.log('OK hybrid live DC and AC battery correction, sign, fresh inputs, raw versus minute-estimated history and night warning')
 }
+{
+ const t=Date.parse('2026-12-29T17:34:30+01:00'), end=Math.floor(t/60000)*60;
+ const cfg={...c,sources:[{side:'AC',meters:['sensor.pv']},{side:'DC',meters:['sensor.dc'],convert:true,loss:3}],pv_day:'sensor.day'};
+ const states={...ha.states,'sensor.day':{state:'2.94',attributes:{unit_of_measurement:'kWh'}}};
+ const db={day:'2026-12-29',until:end,expected:1054,totals:{pv:{kwh:2.83,minutes:1050},house:{kwh:11.1,minutes:1054},imp:{kwh:0,minutes:10},exp:{kwh:null,minutes:0}}};
+ const fc=[{},{}], get=(st,totals=db)=>api.tiles(live(cfg,st,t),cfg,fc,new Map(),t,totals,st);
+ let items=get(states);
+ assert.equal(items[0][4],'Heute 2,94 kWh');
+ assert.equal(items[0][6],'');
+ assert(items[0][7].includes('sensor.day'));
+ states['sensor.day'].state='unavailable';items=get(states);
+ assert.equal(items[0][4],'Heute ≈ 2,83 kWh');
+ assert.equal(items[0][6],'SQLite · Lücken');
+ assert(items[0][7].includes('1050/1054'));
+ assert(items[0][7].includes('sensor.day'));
+ assert.equal(items[1][6],'SQLite');
+ assert.equal(items.find(i=>i[0]==='in')[4],'Heute ≈ 0,00 kWh');
+ assert.equal(items.find(i=>i[0]==='out')[4],'Ins Netz');
+ assert.equal(get(states,{...db,day:'2026-12-28'})[0][4],'PV · AC');
+ states['sensor.day'].state='0';assert.equal(get(states)[0][4],'Heute 0,00 kWh');
+ states['sensor.day'].attributes.unit_of_measurement='W';assert(get(states)[0][6].includes('SQLite'));
+ cfg.pv_day='';cfg.sources[0].day='sensor.day';states['sensor.day'].attributes.unit_of_measurement='kWh';
+ assert(get(states)[0][6].includes('SQLite'));
+ assert(get(states)[0][7].includes('nicht vollständig zugeordnet'));
+ cfg.sources[1].day='sensor.dcday';states['sensor.dcday']={state:'1000',attributes:{unit_of_measurement:'Wh'}};
+ assert.equal(get(states)[0][4],'Heute 0,97 kWh');
+ console.log('OK daily tile counter priority including zero, grouped DC, fallback, gaps, diagnostic hints, midnight')
+}

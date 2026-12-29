@@ -16,7 +16,7 @@
 
 ## Inbetriebnahmeassistent
 
-Unter **Diagnose → Inbetriebnahmeassistent** die vier Schritte öffnen. Prüfe Messwerte und Einheiten, Erzeuger und Speicher, Haus- und Netzbilanz sowie Wetter und Verbrauchsprofil. Mit **Weiter** wechselst du den Schritt. **How-to** führt direkt zur passenden Erklärung. Für YAML-Ressourcen die Versionsangabe auf `?v=4.7.2` aktualisieren.
+Unter **Diagnose → Inbetriebnahmeassistent** die vier Schritte öffnen. Prüfe Messwerte und Einheiten, Erzeuger und Speicher, Haus- und Netzbilanz sowie Wetter und Verbrauchsprofil. Mit **Weiter** wechselst du den Schritt. **How-to** führt direkt zur passenden Erklärung. Für YAML-Ressourcen die Versionsangabe auf `?v=4.7.3b1` aktualisieren.
 
 Grün bedeutet plausibel, Blau steht für fehlende Prüfvoraussetzungen, Gelb für einen Prüfhinweis und Rot für einen konkreten Konfigurations- oder Messfehler. Für die Hausbilanz gilt der größere Wert aus 150 W und 10 % der höchsten Leistung von PV, Haus und Netz. Vergleiche bei ruhiger Last und zeitgleichen Sensorwerten. Ein aus denselben Messwerten gebildeter Haus-Helfer ist keine unabhängige Kontrolle. Auch unterschiedliche Entitäten können denselben Zähler abbilden. Hinweise auf Doppelzählung, Ladung im Hausverbrauch oder vertauschte Vorzeichen sind deshalb als Gegenprobe gedacht. Es wird nichts geschaltet, gespeichert oder automatisch umkonfiguriert.
 
@@ -71,7 +71,7 @@ Home Assistant und `/config/pv_optimizer.sqlite3` vor dem Update sichern. Integr
 - Im YAML-Ressourcenmodus die Ressource selbst als `type: module` eintragen und Home Assistant neu starten. Bei Bedarf denselben Pfad im Speichermodus als JavaScript-Modul ergänzen.
 
 ```text
-/local/community/pv-optimierer/pv-optimierer.js?v=4.7.2
+/local/community/pv-optimierer/pv-optimierer.js?v=4.7.3b1
 ```
 
 Für **Version 4.6.1** unter Ressourcen einmalig `/pv_optimizer/pv-optimierer.js?v=4.6.1` als JavaScript-Modul eintragen. Im eigenen Dashboard die Karte manuell hinzufügen. Das geht auch ab 4.7.0.
@@ -80,6 +80,12 @@ Für **Version 4.6.1** unter Ressourcen einmalig `/pv_optimizer/pv-optimierer.js
 type: custom:pv-optimierer
 pv_language: auto
 ```
+
+## Beta 4.7.3b1 testen
+
+Aktiviere Pre-Releases in HACS bzw. im Marketplace und wähle 4.7.3b1. Stable bleibt 4.7.2.
+
+Bei fehlenden gültigen Tageszählern zeigt der Optimierer die aufgezeichnete Energie bis zur letzten abgeschlossenen Minute aus SQLite an (≈). Datenlücken sind gekennzeichnet; fehlende Minuten werden nicht hochgerechnet. Gültige Tageszähler haben Vorrang. Unter **Diagnose → Tageswerte · Quelle** werden die ausgewählten Entitäten sowie die Abdeckung angezeigt. Die Datenbank und Prognosen bleiben unverändert.
 
 ## Update auf 4.7.2
 

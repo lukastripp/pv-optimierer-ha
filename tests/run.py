@@ -212,7 +212,7 @@ async def diagnostic_test():
         report=received[-1]['database']
         assert report['write']['count']==report['total']==1 and report['write']['success']
         assert report['meters']['sensor.a']['last']
-        assert received[-1]['version']=='4.7.2'
+        assert received[-1]['version']=='4.7.3b1'
         w.data['plant']={'grid':'sensor.g'}
         t=int(time.time()//3600)*3600-3600
         for i in range(60):
@@ -225,9 +225,13 @@ async def diagnostic_test():
         guest=NS(user=NS(is_admin=False),send_error=lambda i,c,m:received.append(c))
         await server.api(fake,guest,dict(id=6,action='browse',params={'kind':'backup'}))
         assert received[-1]=='unauthorized'
+        guest.send_result=lambda i,r:received.append(r)
+        await server.api(fake,guest,dict(id=7,action='day_totals'))
+        assert set(received[-1]['totals'])=={'pv','house','imp','exp'}
+        assert 'expected' in received[-1] and 'day' in received[-1]
         print('OK SQLite admin and guest access')
         print('OK SQLite to hours WebSocket with old signed profile and alternating power')
-        print('OK 548 W sensor to SQLite to WebSocket, opt-in diagnostics, version 4.7.2')
+        print('OK 548 W sensor to SQLite to WebSocket, opt-in diagnostics, version 4.7.3b1')
 asyncio.run(diagnostic_test())
 
 def test43():
@@ -278,7 +282,7 @@ def test431():
         try:validate(q,ha.config)
         except ValueError:continue
         raise AssertionError(invalid)
-    print('OK 4.7.2 model signatures, grouped samples, SQLite IDs, duplicate and hybrid safeguards')
+    print('OK 4.7.3b1 model signatures, grouped samples, SQLite IDs, duplicate and hybrid safeguards')
 test431()
 
 def test432():
@@ -295,5 +299,5 @@ def test432():
         try:validate({**p,**invalid},ha.config)
         except ValueError:continue
         raise AssertionError(invalid)
-    print('OK 4.7.2 old profile precedence, split profile validation, unchanged learning signatures')
+    print('OK 4.7.3b1 old profile precedence, split profile validation, unchanged learning signatures')
 test432()

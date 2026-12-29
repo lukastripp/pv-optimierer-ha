@@ -16,6 +16,7 @@ custom_components/pv_optimizer/browser.py
 custom_components/pv_optimizer/conditions.py
 custom_components/pv_optimizer/config_flow.py
 custom_components/pv_optimizer/dashboard.py
+custom_components/pv_optimizer/daily.py
 custom_components/pv_optimizer/frontend/pv-optimierer.js
 custom_components/pv_optimizer/learning.py
 custom_components/pv_optimizer/localdb.py
@@ -45,6 +46,7 @@ scripts/check.sh
 scripts/publish.py
 sicherung.py
 tests/db4.py
+tests/day473.py
 tests/db440.py
 tests/editor431.py
 tests/history450.py

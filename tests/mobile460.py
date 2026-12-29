@@ -23,15 +23,17 @@ with sync_playwright() as pw:
         callWS:async m=>{
          requests.push(m.action);
          if(m.action==='refresh_weather')return 'ok';
+         if(m.action==='day_totals')return {day:new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),until:Math.floor(Date.now()/60000)*60,expected:100,totals:{pv:{kwh:2.83,minutes:99}}};
          if(m.action==='browse')return {tables:{},sensors:[],rows:[],columns:[],points:[]};
          if(m.action==='edit')return {revision:11,plant,synced:100,versions:[]};
-         if(m.action==='read')return {version:'4.7.2',revision:11,plant,updated:0,profile:{latitude:51,longitude:7},database:{total:0,size:4096,free:0,page:4096,at:Date.now()/1000,write:{},meters:{},trend:[]},logs:[]};
+         if(m.action==='read')return {version:'4.7.3b1',revision:11,plant,updated:0,profile:{latitude:51,longitude:7},database:{total:0,size:4096,free:0,page:4096,at:Date.now()/1000,write:{},meters:{},trend:[]},logs:[]};
          return {}
         }};
       c.hass=h;c.tick(true)
     }""",json.loads(Path('tests/plant.json').read_text()))
     page.wait_for_timeout(500)
     assert not errors,errors
+    page.wait_for_function("c.el.textContent.includes('Heute ≈ 2,83 kWh') && c.el.textContent.includes('SQLite · Lücken')",timeout=3000)
     page.evaluate("""()=>{window.plot=c.el.querySelector('svg');window.scrollTo(0,490);window.y0=scrollY;
      for(let i=0;i<6;i++){h.states['sensor.pv']={...h.states['sensor.pv'],state:String(400+i)};c.tick(false)}
      h.states['sensor.pv']={...h.states['sensor.pv'],state:'unavailable'};c.tick(false)}""")

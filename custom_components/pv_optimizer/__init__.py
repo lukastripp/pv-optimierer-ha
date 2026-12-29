@@ -20,7 +20,7 @@ from .archive import snapshot, settle, summary
 from .learning import sample, train, forecast, report
 from copy import deepcopy
 from statistics import mean
-VERSION="4.7.2"
+VERSION="4.7.3b1"
 H = 3600
 URL = "https://api.open-meteo.com/v1/forecast"
 FIELDS = "temperature_2m,cloud_cover,shortwave_radiation,wind_speed_10m"
@@ -456,7 +456,7 @@ class Weather:
             return dict(revision=d['revision'],synced=d['synced'],plant=d['plant'],events=timeline.listing(d),versions=[[v['revision'],v['synced']] for v in d['versions']])
 
 @websocket_api.websocket_command({vol.Required('type'):'pv_optimizer/beta2',
-    vol.Required('action'):vol.In(['read','edit','save','debug','restore','raw','archive','hours','browse','refresh_weather']),vol.Optional('params'):dict,
+    vol.Required('action'):vol.In(['read','edit','save','debug','restore','raw','archive','hours','day_totals','browse','refresh_weather']),vol.Optional('params'):dict,
     vol.Optional('plant'):dict,vol.Optional('revision'):int,vol.Optional('target'):int,vol.Optional('db'):bool,vol.Optional('stamp'):int})
 @websocket_api.async_response
 async def api(hass,connection,msg):
@@ -464,7 +464,7 @@ async def api(hass,connection,msg):
     if not w:
         connection.send_error(msg['id'],'not_ready','Integration nicht geladen');return
     action=msg['action']
-    if action not in ("read","hours") and not connection.user.is_admin:
+    if action not in ("read","hours","day_totals") and not connection.user.is_admin:
         connection.send_error(msg['id'],'unauthorized','Administrator required');return
     d=w.data
     try:
@@ -525,6 +525,10 @@ async def api(hass,connection,msg):
                 w.log('info','Debug 30 min',True,'config')
                 await w.save()
                 result=w.data['debug']
+        elif action=="day_totals":
+            from .daily import day_totals
+            if not isinstance(w.store,localdb.LocalStore):raise ValueError('SQLite')
+            result=await hass.async_add_executor_job(day_totals,w.store.path,time.time(),getattr(hass.config,'time_zone',None) or 'UTC',d.get("plant") or {})
         elif action=="hours":
             plant=d.get("plant") or {}
             ids=localdb.sensors(plant)

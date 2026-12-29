@@ -1,4 +1,4 @@
-/* PV Optimierer | Home Assistant Lovelace | 4.7.2 | Zentraler Wetterdienst, Statistik lesend, keine Gerätebefehle */
+/* PV Optimierer | Home Assistant Lovelace | 4.7.3b1 | Zentraler Wetterdienst, Statistik lesend, keine Gerätebefehle */
 (() => {
 "use strict";
 const TAG="pv-optimierer", H=3600000, DAY=24*H, Z="Europe/Berlin";
@@ -224,7 +224,7 @@ function modelRow(c,data,t,dt){
 }
 const dailyCache4=new WeakMap();
 async function history4(ha,c,now){
- const [hist,localRows]=await Promise.all([statistics(ha,c,now).catch(()=>new Map()),rpc(ha,'hours').catch(()=>null)]);
+ const [hist,localRows,dayTotals]=await Promise.all([statistics(ha,c,now).catch(()=>new Map()),rpc(ha,'hours').catch(()=>null),rpc(ha,'day_totals').catch(()=>null)]);
  const counts={SQLite:0,Recorder:0,AC:0,kWh:0};
  for(const [t,r] of foldStats(c,localRows,now)){
    const old=hist.get(t);
@@ -261,7 +261,7 @@ async function history4(ha,c,now){
    }
   }catch{counts.kWh='–'}
  }
- hist.sources=counts;hist.db=localRows!==null;
+ hist.sources=counts;hist.db=localRows!==null;hist.dayTotals=dayTotals;
  return hist;
 }
 function outlook4(m){
@@ -584,24 +584,48 @@ const hit=(x,y,w,h,s)=>`<g data-tip="${esc(s)}"><title>${esc(s)}</title>${box(x,
 const energy=v=>ok(v)?fmt(v)+" kWh":"–";
 const watt=v=>ok(v)?fmt(Math.abs(v)*1000,0)+" W":"–";
 const charge=v=>!ok(v)?"Leistung fehlt":Math.abs(v)<0.001?"Ruhezustand":(v>0?"Entlädt ":"Lädt ")+watt(v);
-function tile(w,k,label,v,unit,foot,color){
+function tile(w,k,label,v,unit,foot,color,status="",tip=""){
  const small=w<164,p=small?11:15;
- return box(0,0,w,106,panel,11,edge)+icon(k,p,14,color,18)+txt(p+25,28,label,small?11:12.5,muted,550)+
+ return (tip?'<g data-tip="'+esc(tip)+'"><title>'+esc(tip)+'</title>':"")+box(0,0,w,106,panel,11,edge)+icon(k,p,14,color,18)+txt(p+25,28,label,small?11:12.5,muted,550)+
  `<text x="${p}" y="64" font-size="${small?24:27}" fill="${color}" font-weight="650">${esc(v)}<tspan dx="4" font-size="15" font-weight="500" fill="${ink}">${esc(unit)}</tspan></text>`+
- txt(p,88,foot,small?10.3:11.5,muted);
+ txt(p,status?85:88,foot,small?10.3:11.5,muted)+(status?txt(p,99,status,10,muted):"")+(tip?"</g>":"");
 }
-function tiles(v,c,forecasts,met,now){
+function dayCounterIds(c,key){
+ if(key==='pv'){
+  if(c.sources)return c.pv_day?[c.pv_day]:c.sources.map(s=>s.day||'');
+  return c.vordach_aktiv?[c.pv_day,c.canopy_day]:[c.pv_day];
+ }
+ return [c[{house:'house_day',imp:'import_day',exp:'export_day'}[key]]];
+}
+function dailyTile(v,c,key,db,now,fallback,color,states={}){
+ const x=v[key+'Day'];
+ const ids=dayCounterIds(c,key);
+ const missing=ids.filter(id=>!id||!ok(reading(states[id],'e')));
+ const hint=ok(x)?'Tageszähler: '+ids.filter(Boolean).join(', '):
+  (!ids.length||ids.some(id=>!id)?'Tageszähler nicht vollständig zugeordnet. ':'')+
+  (missing.filter(Boolean).length?'Tageszähler prüfen: '+missing.filter(Boolean).join(', '):'');
+ if(ok(x))return ["Heute "+fmt(x,2)+" kWh",color,"",hint];
+ const r=db?.totals?.[key],expected=db?.expected;
+ if(db?.day!==parts(now).day||!ok(r?.kwh)||r.kwh<0||!Number.isInteger(r.minutes)||!Number.isInteger(expected)||r.minutes<=0||r.minutes>expected||!ok(db.until)||db.until*1000>now)
+  return [fallback,color,"",hint||"Tageswert fehlt"];
+ const incomplete=r.minutes<expected||now-db.until*1000>600000;
+ const text="Heute ≈ "+fmt(r.kwh,2)+" kWh";
+ const status=incomplete?"SQLite · Lücken":"SQLite";
+ const detail="SQLite · "+r.minutes+"/"+expected+" min · "+clock(db.until*1000)+" Uhr · "+(incomplete?"Unvollständig, keine Hochrechnung. ":"Aufgezeichnete Minuten. ")+hint;
+ return [text,color,status,detail];
+}
+function tiles(v,c,forecasts,met,now,db=null,states={}){
  const m=met.get(Math.floor(now/H)*H)||{}, p=forecasts[0], q=forecasts[1];
  const t=ok(v.out)?v.out:m.temp;
  const power=x=>fmt(ok(x)?x*1000:null,0);
- const daily=(x,fallback)=>ok(x)?"Heute "+energy(x):fallback;
+ const daily=(key,fallback,color)=>dailyTile(v,c,key,db,now,fallback,color,states);
  return [
-  ["sun",c.sources?.some(mixedSource)?"Solar gesamt ≈":c.sources?.some(s=>s.side==="DC")?"Solar gesamt ≈ AC":"Solar gesamt",power(v.pv),"W",daily(v.pvDay,c.sources?.some(mixedSource)?"Hybrid-Schätzung":c.vordach_aktiv?"Mit separatem PV-Zweig":"PV · AC"),sun],
-  ["home","Hausverbrauch",power(v.house),"W",daily(v.houseDay,c.house?"Hausleistung":"AC-Bilanz"),purple],
+  ["sun",c.sources?.some(mixedSource)?"Solar gesamt ≈":c.sources?.some(s=>s.side==="DC")?"Solar gesamt ≈ AC":"Solar gesamt",power(v.pv),"W",...daily("pv",c.sources?.some(mixedSource)?"Hybrid-Schätzung":c.vordach_aktiv?"Mit separatem PV-Zweig":"PV · AC",sun)],
+  ["home","Hausverbrauch",power(v.house),"W",...daily("house",c.house?"Hausleistung":"AC-Bilanz",purple)],
   ["bat","Speicherfüllstand",fmt(v.soc,0),"%",ok(v.soc)?"Kapazität · "+fmt(c.capacity,2)+" kWh":"SoC fehlt",blue],
   ["flow","Speicherleistung",power(ok(v.bat)?Math.abs(v.bat):null),"W",!ok(v.bat)?"Leistung fehlt":Math.abs(v.bat)<.001?"Ruhezustand":v.bat>0?"Entladung · ≈ AC":"Ladung · ≈ AC",ok(v.bat)&&v.bat<-.001?mint:blue],
-  ["out","Einspeisung",power(v.exp),"W",daily(v.expDay,"Ins Netz"),mint],
-  ["in","Netzbezug",power(v.imp),"W",daily(v.impDay,"Aus dem Netz"),coral],
+  ["out","Einspeisung",power(v.exp),"W",...daily("exp","Ins Netz",mint)],
+  ["in","Netzbezug",power(v.imp),"W",...daily("imp","Aus dem Netz",coral)],
   ["time","PV heute übrig",fmt(p.pv),"kWh","Ab "+clock(now)+" Uhr",sun],
   ["next","PV morgen",fmt(q.pv),"kWh","Tagesprognose",sun],
   ["cloud",ok(v.out)?"Außen":"Wettermodell",fmt(t),"°C",ok(m.cloud)?fmt(m.cloud,0)+" % bewölkt":c.location,cyan]
@@ -815,7 +839,7 @@ function screen(W,model,ui){
    s+=chip(w-margin-149,y,70,"Heute","d0",day===0)+chip(w-margin-74,y,74,"Morgen","d1",day===1);
  };
  if(page===0){
-  const items=tiles(v,c,fc,met,now).filter(a=>c.batteries.length||!["bat","flow"].includes(a[0]));
+  const items=tiles(v,c,fc,met,now,hist.dayTotals,model.states).filter(a=>c.batteries.length||!["bat","flow"].includes(a[0]));
   const cols=w>=1500?items.length:w>=1000?(c.batteries.length?5:7):w>=714?3:2,cw=(bw-(cols-1)*gap)/cols;
   items.forEach((a,i)=>add(margin+i%cols*(cw+gap),y+Math.floor(i/cols)*(106+gap),tile(cw,...a)));
   y+=Math.ceil(items.length/cols)*(106+gap);
@@ -1310,7 +1334,7 @@ class PVCard extends HTMLElement {
     extra='<article><small>Geräteplanung · nach Speicherreserve · '+this.ui.n+' h</small><b>'+(best?datum(best.t)+' · '+clock(best.t)+' – '+clock(best.t+this.ui.n*H)+' · '+energy(best.amount):best===false?'Kein freies Fenster':'Daten unvollständig')+'</b><small>Schätzung für flexible Lasten · Speicher in Profilreihenfolge</small></article>';
   }
   if(page===0&&!loading&&!fresh)extra=learning471(m,admin)+extra+batteryView4(m);
-  if(page===0&&d.version&&d.version!=='4.7.2')extra='<p class="warn">'+(m.en?'Card and backend versions differ. Reload the page.':'Karte und Backend haben unterschiedliche Versionen. Bitte die Seite neu laden.')+'</p>'+extra;
+  if(page===0&&d.version&&d.version!=='4.7.3b1')extra='<p class="warn">'+(m.en?'Card and backend versions differ. Reload the page.':'Karte und Backend haben unterschiedliche Versionen. Bitte die Seite neu laden.')+'</p>'+extra;
   if(page===1)extra=arrayCards(this,m);
   if(page===3)html=theme+'<div class="more">'+fortnight(m)+archiveView(d,m.en,m.hist)+'</div>'+html;
   if(page===4){
@@ -1722,8 +1746,8 @@ function guide(en){
  const tabs=[
   ['mdi:view-dashboard-outline','Übersicht','Overview',
    'Strom für die Waschmaschine planen','Find a good time to run the washing machine',
-   'Die Kacheln oben zeigen aktuelle Leistungen und Tageszähler. „PV heute übrig“ ist die geschätzte Erzeugung ab jetzt. „PV morgen“ steht für den gesamten nächsten Tag.|Wähle Heute oder Morgen. Im Diagramm für Erzeugung und Verbrauch sind Messungen durchgezogen und Prognosen gestrichelt. Mit 1 h, 2 h oder 3 h wählst du die Laufzeit deines Geräts. Das PV-Fenster sucht zusammenhängende Stunden mit Überschuss vor Batterieladung am gewählten Tag. Nur volle zukünftige Stunden zählen. Ohne durchgängigen Überschuss zeigt der gelbe Rahmen die kleinste Summe der stündlichen Fehlbeträge vor Speicher und zusätzlichem Gerät. Bei Lücken werden nur vollständige Zeitfenster verglichen.|Die Geräteplanung weiter unten durchsucht heute und morgen. Sie berücksichtigt den Ladezustand, die Grenzen und den Wirkungsgrad der Speicher in der Reihenfolge des Profils. Deshalb kann sie ein anderes Fenster empfehlen. Fehlende Verbrauchshistorie oder ein fehlender SOC können die Empfehlung verhindern.|Für dauerhafte Einstellungen öffne in Home Assistant „Dashboard bearbeiten“ und bearbeite den PV Optimierer. Unter Prognose legst du mit „Plan h“ die voreingestellte Dauer fest. Unter Messwerte wählst du die Sensoren der Übersicht.',
-   'The tiles show live power and daily totals. PV remaining estimates generation from now to midnight. PV tomorrow covers the next full day.|Choose Today or Tomorrow. Solid lines show measurements and dashed lines show forecasts in the generation and load chart. Select 1 h, 2 h or 3 h for your appliance. The PV window looks for consecutive hours with surplus before battery charging on the selected day. Only full future hours count. If no sustained surplus is available, gold marks the lowest sum of hourly deficits before storage and any extra load. Gaps restrict comparisons to complete windows.|Load planning further down checks both today and tomorrow. It accounts for state of charge, power limits and battery efficiency in profile order. It may suggest a different window. Missing load history or state of charge can prevent a recommendation.|For permanent settings, edit the dashboard in Home Assistant and open PV Optimierer. In Forecast, use Plan h to set the default duration. Select the overview sensors under Meters.',
+   'Die Kacheln oben zeigen aktuelle Leistungen und Tageszähler. In Energiebilanz & Sensoren → Messwerte kann ein Anlagen-Tagesertrag hinterlegt werden. Alternativ alle PV-Quellen mit passenden Tageszählern versehen. Fehlen gültige Tageswerte, zeigen die Kacheln die bisher aufgezeichnete Energie aus SQLite mit ≈. Lücken sind gekennzeichnet; fehlende Minuten werden nicht hochgerechnet. Ein gültiger Tageszähler hat Vorrang. „PV heute übrig“ ist die geschätzte Erzeugung ab jetzt. „PV morgen“ steht für den gesamten nächsten Tag.|Wähle Heute oder Morgen. Im Diagramm für Erzeugung und Verbrauch sind Messungen durchgezogen und Prognosen gestrichelt. Mit 1 h, 2 h oder 3 h wählst du die Laufzeit deines Geräts. Das PV-Fenster sucht zusammenhängende Stunden mit Überschuss vor Batterieladung am gewählten Tag. Nur volle zukünftige Stunden zählen. Ohne durchgängigen Überschuss zeigt der gelbe Rahmen die kleinste Summe der stündlichen Fehlbeträge vor Speicher und zusätzlichem Gerät. Bei Lücken werden nur vollständige Zeitfenster verglichen.|Die Geräteplanung weiter unten durchsucht heute und morgen. Sie berücksichtigt den Ladezustand, die Grenzen und den Wirkungsgrad der Speicher in der Reihenfolge des Profils. Deshalb kann sie ein anderes Fenster empfehlen. Fehlende Verbrauchshistorie oder ein fehlender SOC können die Empfehlung verhindern.|Für dauerhafte Einstellungen öffne in Home Assistant „Dashboard bearbeiten“ und bearbeite den PV Optimierer. Unter Prognose legst du mit „Plan h“ die voreingestellte Dauer fest. Unter Messwerte wählst du die Sensoren der Übersicht.',
+   'The tiles show live power and daily totals. Under Energy balance & sensors → Meters, assign a whole-site daily yield or matching daily counters for every PV source. If valid daily readings are missing, the tiles show the energy recorded in SQLite with ≈. Gaps are marked; missing minutes are not extrapolated. Valid daily counters take precedence. PV remaining estimates generation from now to midnight. PV tomorrow covers the next full day.|Choose Today or Tomorrow. Solid lines show measurements and dashed lines show forecasts in the generation and load chart. Select 1 h, 2 h or 3 h for your appliance. The PV window looks for consecutive hours with surplus before battery charging on the selected day. Only full future hours count. If no sustained surplus is available, gold marks the lowest sum of hourly deficits before storage and any extra load. Gaps restrict comparisons to complete windows.|Load planning further down checks both today and tomorrow. It accounts for state of charge, power limits and battery efficiency in profile order. It may suggest a different window. Missing load history or state of charge can prevent a recommendation.|For permanent settings, edit the dashboard in Home Assistant and open PV Optimierer. In Forecast, use Plan h to set the default duration. Select the overview sensors under Meters.',
    'Ein positiver Stundensaldo garantiert keine durchgehend ausreichende Leistung. Die Karte schaltet keine Geräte.','Positive hourly energy does not guarantee enough power at every moment. The card does not switch appliances.'],
   ['mdi:solar-panel-large','Teilflächen','Arrays',
    'Ost und West vergleichen und Verschattung erkennen','Compare east and west and check for shading',
@@ -2170,7 +2194,7 @@ function dbMount(card,m){
 function databaseView(m,d){
  const t=(de,en)=>m.en?en:de,db=d.database;
  const heading='<h3>SQLite · '+t('Datenbank & Aufzeichnung','Database & recording')+'</h3>';
- if(!db)return heading+'<small>'+t('Warte auf Backend 4.7.2 …','Waiting for backend 4.7.2 …')+'</small>';
+ if(!db)return heading+'<small>'+t('Warte auf Backend 4.7.3b1 …','Waiting for backend 4.7.3b1 …')+'</small>';
  if(db.error)return heading+'<p class="warn">'+t('Lesefehler','Read failed')+' · '+esc(db.error)+'</p>';
  const w=db.write||{},now=Date.now()/1000,stamp5=x=>stamp(x,m.en);
  const bytes=n=>n>=1073741824?fmt(n/1073741824,2)+' GiB':n>=1048576?fmt(n/1048576,2)+' MiB':fmt(n/1024,1)+' KiB';
@@ -2325,6 +2349,10 @@ function diagnostics(card,m,d){
  const facts=[['Backend',d.version||'–'],['Uptime',age(d.start)],['Revision',d.revision],['Sync',stamp(d.synced/1000)],['HTTP Σ',d.calls],['HTTP · ms',(d.stats?.http||'–')+' · '+fmt(d.stats?.ms,0)],['429',left(d.until)],['Cache',age(d.updated)],['Fallback',d.failed_since?age(d.failed_since):'–'],['Versuch',stamp(d.attempt)],['Erfolg',stamp(d.updated)],['Next',stamp(Math.max(d.next||0,d.until||0))],['Quelle',c.location_source],['API',fmt(d.profile?.latitude,5)+' / '+fmt(d.profile?.longitude,5)],['Δ km',fmt(km,3)],['GTI',Object.keys(d.rows||{}).length+' / '+new Set(c.planes.map(p=>p.tilt+'/'+p.azimuth)).size],['Recorder',m.hist.size+' h'],['Modell',fmt(d.runtime,0)+' ms'],['Debug',left(d.debug)]];
  const detail=(k,title,x)=>'<details data-detail="'+k+'"><summary>'+esc(title)+'</summary>'+x+'</details>';
  const json=x=>'<pre>'+esc(JSON.stringify(x,null,2))+'</pre>';
+ const dayDetails=detail('daily473','Tageswerte · Quelle',grid([['Solar gesamt','pv'],['Hausverbrauch','house'],['Netzbezug','imp'],['Einspeisung','exp']].map(([label,key])=>{
+  const [foot,,,tip]=dailyTile(v,c,key,m.hist.dayTotals,m.now,'Tageswert fehlt','',m.states);
+  return [label,foot+' · '+tip];
+ })));
  const btn=(k,v)=>'<button data-cmd="'+k+'">'+esc(v)+'</button>';
  const bars=[['PV',v.pv],...(v.gen||[]).map(s=>[s.name+' · '+(mixedSource(s)?'Hybrid AC ≈ PV':s.side==='DC'?'DC −'+fmt(s.loss,1)+' % ≈ AC':'AC')+(s.hybrid?' → Hybrid AC':''),s.kw]),['Haus',v.house],['Netz',diff(v.imp,v.exp)],['Hybrid AC',v.batteryAC],...v.stores.map(s=>[s.name,s.ac]),['Δ AC',v.residual]];
  const readings=measurements(c).map(([label,id,u,flip])=>{
@@ -2341,7 +2369,7 @@ function diagnostics(card,m,d){
  const refresh=card.ha?.user?.is_admin?'<button data-cmd="weatherNow" '+(card.refreshing?'disabled':'')+'>'+(card.refreshing?'…':m.en?'Refresh weather now':'Wetterdaten jetzt aktualisieren')+'</button> '+esc(msg?.[+!!m.en]||''):'';
  facts.push([m.en?'Weather check':'Wetterprüfung',stamp(d.weather_check)],['Status',d.weather_wait?(m.en?'Waiting':'Wartet') : d.weather_busy?(m.en?'Running':'Läuft'):d.until>now?'HTTP 429':!c.weather?'Aus':d.next&&now-d.next>90?(m.en?'Overdue':'Überfällig'):'–']);
  const cycles=(d.grid_cycles||[]).slice(-8).reverse().map(e=>'<small>'+esc(e.name)+' · '+stamp(e.start)+' – '+stamp(e.end)+' · '+fmt(e.initial,1)+' → '+fmt(e.peak,1)+' % · '+(e.done?(m.en?'Ended':'Beendet'):(m.en?'Active / balancing':'Aktiv / Ladepause'))+'</small>').join('');
- return '<h2>Diagnose · Live</h2>'+assistantView(card,m,d)+'<div style="height:3.5em;overflow:auto">'+notes+'</div><div>'+refresh+'</div>'+grid(facts)+detail('regeneration',m.en?'Grid charging · possible BMS cycle':'Netzladung · möglicher BMS-Lauf',cycles||'–')+overview43(m,d)+climate450(m,d)+databaseView(m,d)+detail('grid24',m.en?'Grid connection · 24 h':'Netzanschluss · 24 h',gridHistory(m))+detail('coverage','GTI · Neigung / Azimut · Rasterpunkt',metersBar(cached))+detail('calls','HTTP / UTC',metersBar(Object.entries(d.counts||{}).map(([k,v])=>[k,v,v])))+'<h3>Live · kW</h3>'+metersBar(bars.map(([k,x])=>[k,x,fmt(x,3)]))+v.stores.map(s=>'<article>'+esc(s.name)+' · '+fmt(s.soc,1)+' % · '+fmt(s.kw,3)+' kW · AC ≈ '+fmt(s.ac,3)+' kW · '+energy(s.free)+' frei</article>').join('')+detail('sensors','Sensoren',readings)+balanceReview(c,m)+compareView(m,d)+archiveView(d,m.en,m.hist)+(card.ha.user?.is_admin?btn('journal',m.en?'Download archive':'Archiv herunterladen'):'')+'<h3>Prognose · Training</h3>'+curves(m)+model+detail('reject','Ausgeschlossen',json(m.en?Object.fromEntries(Object.entries(d.reject||{}).map(([k,v])=>[english(k),v])):d.reject))+detail('profile','Profil',json(d.plant))+detail('versions','Revisionen',json(d.versions))+btn('export','Export JSON')+(card.ha.user?.is_admin?btn('debug','Debug 30 min')+btn('raw','API JSON'):'')+esc(card.notice)+detail('raw','API',json(card.payload))
+ return '<h2>Diagnose · Live</h2>'+assistantView(card,m,d)+dayDetails+'<div style="height:3.5em;overflow:auto">'+notes+'</div><div>'+refresh+'</div>'+grid(facts)+detail('regeneration',m.en?'Grid charging · possible BMS cycle':'Netzladung · möglicher BMS-Lauf',cycles||'–')+overview43(m,d)+climate450(m,d)+databaseView(m,d)+detail('grid24',m.en?'Grid connection · 24 h':'Netzanschluss · 24 h',gridHistory(m))+detail('coverage','GTI · Neigung / Azimut · Rasterpunkt',metersBar(cached))+detail('calls','HTTP / UTC',metersBar(Object.entries(d.counts||{}).map(([k,v])=>[k,v,v])))+'<h3>Live · kW</h3>'+metersBar(bars.map(([k,x])=>[k,x,fmt(x,3)]))+v.stores.map(s=>'<article>'+esc(s.name)+' · '+fmt(s.soc,1)+' % · '+fmt(s.kw,3)+' kW · AC ≈ '+fmt(s.ac,3)+' kW · '+energy(s.free)+' frei</article>').join('')+detail('sensors','Sensoren',readings)+balanceReview(c,m)+compareView(m,d)+archiveView(d,m.en,m.hist)+(card.ha.user?.is_admin?btn('journal',m.en?'Download archive':'Archiv herunterladen'):'')+'<h3>Prognose · Training</h3>'+curves(m)+model+detail('reject','Ausgeschlossen',json(m.en?Object.fromEntries(Object.entries(d.reject||{}).map(([k,v])=>[english(k),v])):d.reject))+detail('profile','Profil',json(d.plant))+detail('versions','Revisionen',json(d.versions))+btn('export','Export JSON')+(card.ha.user?.is_admin?btn('debug','Debug 30 min')+btn('raw','API JSON'):'')+esc(card.notice)+detail('raw','API',json(card.payload))
 
 }
 
@@ -2391,7 +2419,7 @@ class PVEditor extends HTMLElement {
     this.baseline=JSON.stringify(this.a);
     if(this.initialFile)await this.import(this.initialFile);
    }
-  }catch(e){this.shadowRoot.textContent=e.message||"Backend 4.7.2?";this.started=false}finally{this.initialFile=null}
+  }catch(e){this.shadowRoot.textContent=e.message||"Backend 4.7.3b1?";this.started=false}finally{this.initialFile=null}
  }
  edit(el){
   const path=el.dataset.path,keys=path.split('.'),k=keys.pop(),obj=keys.reduce((x,k)=>k==="port"?(x.port??={}):x[k],this.a);
@@ -2482,7 +2510,7 @@ class PVEditor extends HTMLElement {
    status.innerHTML=[[(c.weather&&ok(c.lat)&&ok(c.lon))?'✓':'○',t('Standort & Wetter','Site & weather')],[c.inverters.length?'✓':'○',c.inverters.length+' '+t('Wechselrichter','Inverters')],[count&&count===active.length?'✓':'⚠',count+'/'+active.length+' '+t('Flächen zugeordnet','arrays linked')],[good?'✓':'⚠',sources.length+' '+t('PV-Quellen','PV sources')],[ok(flow.house)&&ok(flow.imp)&&ok(flow.exp)?'✓':'○',t('Haus & Netz','Home & grid')],['i',meters+'/'+count+' '+t('Flächensensoren','array meters')],['○',a.planes.length-active.length+' '+t('inaktive Flächen','inactive arrays')]].map(([x,y])=>'<span>'+x+' · '+esc(y)+'</span>').join('')
   }
   if(this.a.guide440){this.check();return}
-  this.shadowRoot.querySelector('.hero').innerHTML='<small>PV OPTIMIERER　/　4.7.2</small><h2><ha-icon icon="mdi:map-marker"></ha-icon> '+esc(c.location)+'</h2><small>'+fmt(c.lat,5)+'° · '+fmt(c.lon,5)+'°</small>'+grid([['PV',fmt(sum(c.planes.map(p=>p.kwp)),3)+' kWp'],[this.T('Flächen','Arrays'),c.planes.length],[this.T('Wechselrichter','Inverters'),c.inverters.length],[this.T('Speicher','Storage'),c.batteries.length+' · '+fmt(c.capacity,2)+' kWh']]);
+  this.shadowRoot.querySelector('.hero').innerHTML='<small>PV OPTIMIERER　/　4.7.3b1</small><h2><ha-icon icon="mdi:map-marker"></ha-icon> '+esc(c.location)+'</h2><small>'+fmt(c.lat,5)+'° · '+fmt(c.lon,5)+'°</small>'+grid([['PV',fmt(sum(c.planes.map(p=>p.kwp)),3)+' kWp'],[this.T('Flächen','Arrays'),c.planes.length],[this.T('Wechselrichter','Inverters'),c.inverters.length],[this.T('Speicher','Storage'),c.batteries.length+' · '+fmt(c.capacity,2)+' kWh']]);
   this.shadowRoot.querySelectorAll('[data-angle]').forEach(el=>{
     const p=this.a.planes[el.dataset.angle];
     el.innerHTML='<svg viewBox="0 0 300 105" width="100%"><g fill="currentColor" text-anchor="middle" font-size="11"><text x="60" y="12">N</text><text x="60" y="104">S</text><text x="12" y="59">W</text><text x="108" y="59">E</text><text x="215" y="101">'+fmt(p.tilt,0)+'°</text></g><circle cx="60" cy="55" r="34" stroke="currentColor" fill="none" opacity=".4"/><path transform="rotate('+(+p.azimuth||0)+' 60 55)" d="M60 21L50 74L60 66L70 74Z" fill="#e69f18"/><path d="M158 83H285" stroke="currentColor"/><path d="M171 80h75" transform="rotate(-'+(+p.tilt||0)+' 171 80)" stroke="#d99c27" stroke-width="8"/></svg>'
@@ -3568,7 +3596,7 @@ function labelFor(lang,text){
  return prefix?text.replace(prefix[1],uiLabels[prefix[1]][i]):text;
 }
 function isEnglish(raw,h){return language(raw,h)!=='de'}
-const dict={'Erzeugung & Verbrauch':'Generation & load','Wetter & Einstrahlung':'Weather & irradiance','PV-Überschuss & Restbedarf':'PV surplus & deficit','Überschuss':'Surplus','Gelb = geringster Restbedarf vor Speicher':'Gold = lowest deficit before storage','Vor Speicher · Grün = Überschuss · Rosa = Bedarf':'Before storage · Green = surplus · Pink = deficit','Keine vollen Stunden':'No full hours left','Zu spät':'Too late','Lücken':'Gaps','Restbedarf':'Deficit','Datenlücke':'Data gap',...words,...moreWords,...Object.fromEntries(fieldDefs.map(([k,v])=>[v,meterNames[k]||v]))};
+const dict={'Tageswerte · Quelle':'Daily totals · source','Heute ≈':'Today ≈','SQLite · Lücken':'SQLite · gaps','Tageszähler nicht vollständig zugeordnet.':'Daily counters not fully assigned.','Tageszähler prüfen:':'Check daily counters:','Tageszähler:':'Daily counters:','Tageswert fehlt':'Daily total missing','Unvollständig, keine Hochrechnung.':'Incomplete, no extrapolation.','Aufgezeichnete Minuten.':'Recorded minutes.', 'Erzeugung & Verbrauch':'Generation & load','Wetter & Einstrahlung':'Weather & irradiance','PV-Überschuss & Restbedarf':'PV surplus & deficit','Überschuss':'Surplus','Gelb = geringster Restbedarf vor Speicher':'Gold = lowest deficit before storage','Vor Speicher · Grün = Überschuss · Rosa = Bedarf':'Before storage · Green = surplus · Pink = deficit','Keine vollen Stunden':'No full hours left','Zu spät':'Too late','Lücken':'Gaps','Restbedarf':'Deficit','Datenlücke':'Data gap',...words,...moreWords,...Object.fromEntries(fieldDefs.map(([k,v])=>[v,meterNames[k]||v]))};
 const lex=new RegExp(Object.keys(dict).sort((a,b)=>b.length-a.length).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');
 function english(s){return String(s??'').replace(lex,x=>dict[x])}
 function translate(root,c,lang='en'){

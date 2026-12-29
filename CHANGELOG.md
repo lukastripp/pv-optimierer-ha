@@ -1,3 +1,10 @@
+## 4.7.3b1
+
+- PV, Hausverbrauch, Netzbezug und Einspeisung: Gültige zugeordnete Tageszähler haben Vorrang. Fehlen sie, wird ausschließlich die bisher aufgezeichnete Energie aus SQLite angezeigt.
+- Die Summe verwendet vollständige Messminuten seit lokaler Mitternacht einschließlich der bereits abgeschlossenen Minuten der laufenden Stunde. Lücken werden gekennzeichnet; keine Hochrechnung, keine Prognosewerte. Vorzeichen, DC-Verluste und bereits aufgezeichnete Hybrid-Schätzwerte werden berücksichtigt.
+- Neue Diagnose „Tageswerte · Quelle“ zeigt die verwendeten Entitäten, die Datenquelle und Messabdeckung. Tageswerte werden mit zwei Nachkommastellen angezeigt.
+- Das bestehende Datenbankschema, die Aufzeichnung und das Prognosetraining bleiben unverändert.
+
 ## 4.7.2
 
 Diese stabile Version übernimmt den Funktionsstand von 4.7.2 Beta 3.
