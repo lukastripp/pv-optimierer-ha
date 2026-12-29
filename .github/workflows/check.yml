@@ -54,7 +54,10 @@ jobs:
     needs: [tests, hacs]
     if: >-
       github.repository == 'lukastripp/pv-optimierer-ha' &&
-      github.event_name == 'workflow_dispatch' && inputs.channel != 'check'
+      ((github.event_name == 'workflow_dispatch' && inputs.channel != 'check') ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/dev' &&
+        github.event.before == '1be7f58a0f12afa0cf68702718388e03382291da' &&
+        github.event.head_commit.message == 'Release PV Optimierer 4.7.2b3'))
     runs-on: ubuntu-latest
     concurrency: pv-optimierer-release
     permissions:
@@ -65,5 +68,5 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/publish.py --publish "$CHANNEL"
         env:
-          CHANNEL: ${{ inputs.channel }}
+          CHANNEL: ${{ inputs.channel || 'dev' }}
           GH_TOKEN: ${{ github.token }}

@@ -1,3 +1,11 @@
+## 4.7.2b3
+
+- Neue Messart Hybrid AC mit Batteriekorrektur für saldierte AC-Ausgänge. Verknüpfte AC- und DC-Speicher, beide Energieflussrichtungen, direkte DC-Ladung sowie getrennte Lade- und Entladeentitäten berücksichtigt.
+- Hybrid-Schätzung ausdrücklich als angenäherte PV-Leistung gekennzeichnet. Bei fehlenden, veralteten oder stark widersprüchlichen Werten bleibt eine Datenlücke. Reine PV-Sensoren unverändert.
+- Pro Messdefinition getrennte PV-Schätzreihe in der vorhandenen SQLite-Leistungstabelle. Rohwerte und frühere Revisionen bleiben erhalten; keine nachträgliche Umdeutung gemischter Messwerte. Prognosevergleich und Lernen nutzen die neue Reihe.
+- Separate Kacheln für Ladezustand und saldierte Speicherleistung als AC-Äquivalent.
+- Plausibilitätswarnung bei positiver reiner PV-Messung während Dunkelheit und Entladung eines zugeordneten Speichers. DE/EN How-to und Einrichtungsdialog ergänzt.
+
 ## 4.7.2b2
 
 - PV-Erzeugungsquellen → PV-Ruhemodus → Nachts „nicht verfügbar“ als 0 W werten. Optional für reine PV-Leistung. Bei Sonnenhöhe ≤ 0° zählt der Optimierer unavailable als angenommenen Nullwert in Anzeige und Minutenaufzeichnung. Ein Ausfall ist dann nachts nicht erkennbar. Fehlende Entitäten, unknown und Tageswerte bleiben unverändert. Home-Assistant-Templates benötigen eine eigene Behandlung.

@@ -214,7 +214,7 @@ console.log('OK database view EN/DE and write errors')
 }
 {
  const src={...api.newSource('Test'),side:'DC',convert:true,meters:['sensor.test']};
- const preview={},slider={},box={dataset:{conversion:'sources.0.'},querySelector:()=>slider};
+ const preview={},slider={},box={dataset:{conversion:'sources.0.'},querySelector:q=>q==='[data-loss]'?slider:null};
  const editor=Object.assign(Object.create(PVEditor.prototype),{raw,h:{...h,states:{'sensor.test':{state:'1000',attributes:{unit_of_measurement:'W'}}}},a:{sources:[src]},shadowRoot:{querySelectorAll:s=>s==='[data-conversion]'?[box]:[],querySelector:s=>s.startsWith('[data-estimate')?preview:null}});
  editor.check();assert.equal(box.hidden,false);assert.equal(slider.hidden,false);assert(preview.textContent.includes('970 W AC'));
  src.loss=2;editor.check();assert(preview.textContent.includes('980 W AC'));
@@ -241,7 +241,7 @@ console.log('OK database view EN/DE and write errors')
  assert(!api.selectWindow(rows([1,null,1]),start,2).alternative);
  assert(!api.selectWindow(rows([1,1]),start+1,2).best);
  assert.equal(api.selectWindow(rows([2,-1]),start,2).alternative.deficit,1);
- console.log('OK 4.7.2b2 click dispatch, durations, surplus, deficit, gaps and partial hours')
+ console.log('OK 4.7.2b3 click dispatch, durations, surplus, deficit, gaps and partial hours')
 }
 for(const en of [false,true]){
  const doc=api.guide(en);
@@ -293,7 +293,7 @@ console.log('OK DE/EN helper examples, 42 unique topics, PV legend')
  editor.check();assert(panels[0].hidden&&!panels[1].hidden&&preview.textContent.includes('850'));
  a.grid_mode='signed';editor.check();assert(!panels[0].hidden&&panels[1].hidden&&preview.textContent.includes('623'));
  assert.equal(a.export,'sensor.e');
- console.log('OK 4.7.2b2 signed and split live + history, polarity, inactive inputs, net-only recorder, editor preview and switching');
+ console.log('OK 4.7.2b3 signed and split live + history, polarity, inactive inputs, net-only recorder, editor preview and switching');
 }
 {
  const stub={...dummy},editor=Object.assign(Object.create(PVEditor.prototype),{h,raw,a:migrate(raw,h),d:{revision:9,versions:[]},shadowRoot:stub});

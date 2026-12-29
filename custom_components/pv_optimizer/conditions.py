@@ -25,12 +25,13 @@ def intermittent(a):
     protected={a.get(k) for k in ('house',*grid_keys(a),'ac','block')}
     for b in a['batteries']:
         protected.update(b.get(k) for k in ('power','charge','discharge'))
-    return (allowed & set(a.get('quiet_pv',[])))-protected
+    from .sources import raw_mixed
+    return (allowed & set(a.get('quiet_pv',[])))-protected-raw_mixed(a)
 
 def night_zeros(data,get,now):
     a=data['plant']
     ids={m for s in a.get('sources',[]) if s.get('active',True)
-         and s.get('quiet') and s.get('quiet_unavailable') for m in s['meters']}
+         and s.get('side')!='HYBRID_AC' and s.get('quiet') and s.get('quiet_unavailable') for m in s['meters']}
     if not ids or not data.get('profile') or conditions(data,now)['mode']!='night':
         return set()
     result=set()

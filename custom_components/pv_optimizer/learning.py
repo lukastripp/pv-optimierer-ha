@@ -55,7 +55,9 @@ def meters(a,ps,inv):
     ids['@'].extend(i.get('sensor') for i in inv if i.get('canopy'))
     if 'sources' in a:
         ids['@']=src.ids(a)
-        ids.update({k:s['meters'] for k,s in src.models(a).items()})
+        ids.update({k:src.output_ids(s) for k,s in src.models(a).items()})
+        raw=src.raw_mixed(a)
+        ids={k:v for k,v in ids.items() if not raw.intersection(v)}
     return {k:v for k,v in ids.items() if v and all(v)}
 
 def measured(a,k,values):
@@ -76,8 +78,14 @@ def sample(a,state):
         return v/(1000 if unit=='w' else 1) if number(v) and unit in ('w','kw') else None
     if a.get('block') and read(a['block'])!=0:return {}
     out={}
-    for k,ids in meters(a,ps,inv).items():
-        values=list(map(read,ids))
+    groups=meters(a,ps,inv)
+    raw={id:read(id) for ids in groups.values() for id in ids if not id.startswith(src.ESTIMATE_PREFIX)}
+    for s in src.enabled(a):
+        if src.mixed(s):
+            for id in src.inputs(a,s):raw[id]=read(id)
+    raw.update(src.calculate_estimates(a,raw,state,time.time()))
+    for k,ids in groups.items():
+        values=[raw.get(id) for id in ids]
         if all(number(x) and x>=0 for x in values):out[k]=round(measured(a,k,dict(zip(ids,values))),5)
     return out
 

@@ -158,4 +158,14 @@ def signatures(a):
             sig['@'].append(factors)
         for s in enabled(a):
             sig[s['id']]=[s['meters'],s['side'],s.get('loss') if s['side']=='DC' else None,s.get('reset'),[sig.get(i) for i in links(s)]]
+            if s.get('side')=='HYBRID_AC':
+                sig[s['id']].append(s.get('estimate_id'))
+                # Preserve old series, but stop reusing models trained on mixed raw AC.
+                for i in links(s):
+                    if i in sig:sig[i]=[*sig[i],s['estimate_id']]
+                for i in inv:
+                    if i['id'] not in links(s) and i.get('sensor') in s['meters']:
+                        sig[i['id']]=[*sig[i['id']],s['estimate_id']]
+                for k,p in ps.items():
+                    if p.get('sensor') in s['meters']:sig[k]=[*sig[k],s['estimate_id']]
     return sig

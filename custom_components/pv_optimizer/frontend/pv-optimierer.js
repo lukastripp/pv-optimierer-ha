@@ -1,4 +1,4 @@
-/* PV Optimierer | Home Assistant Lovelace | 4.7.2b2 | Zentraler Wetterdienst, Statistik lesend, keine Gerätebefehle */
+/* PV Optimierer | Home Assistant Lovelace | 4.7.2b3 | Zentraler Wetterdienst, Statistik lesend, keine Gerätebefehle */
 (() => {
 "use strict";
 const TAG="pv-optimierer", H=3600000, DAY=24*H, Z="Europe/Berlin";
@@ -142,7 +142,45 @@ function syncIdle(a){
  if(!a.sources)return;
  const other=[...a.inverters,...a.planes].map(i=>i.sensor);
  const mapped=a.sources.flatMap(s=>s.meters);
- a.quiet_pv=list([...(a.quiet_pv||[]).filter(id=>other.includes(id)&&!mapped.includes(id)),...a.sources.filter(s=>s.active&&s.quiet).flatMap(s=>s.meters)]);
+ a.quiet_pv=list([...(a.quiet_pv||[]).filter(id=>other.includes(id)&&!mapped.includes(id)),...a.sources.filter(s=>s.active&&s.quiet&&!mixedSource(s)).flatMap(s=>s.meters)]);
+}
+function mixedSource(s){return s.side==='HYBRID_AC'}
+function mixedBatteries(c,s){return (c.batteries||[]).filter(b=>b.active!==false&&b.link&&s.links?.[b.link])}
+function mixedInputs(c,s){
+ return list([...s.meters,...mixedBatteries(c,s).flatMap(b=>b.power?[b.power]:[b.charge,b.discharge])]);
+}
+function mixedEstimate(c,s,val){
+ const bs=mixedBatteries(c,s);
+ if(s.meters.length!==1||!c.ac||!s.hybrid||!bs.length||bs.some(b=>!b.included||!['AC','DC'].includes(b.coupling)))return null;
+ const raw=val(s.meters[0],'p');
+ if(!ok(raw))return null;
+ const ac=raw*((s.meters[0]===c.ac?c.ac_flip:s.flip)?-1:1);
+ let dc=0,batAC=0,mag=0;
+ for(const b of bs){
+  let x;
+  if(b.power){const v=val(b.power,'p');if(!ok(v))return null;x=v*(b.flip?-1:1)}
+  else{
+   if(!b.charge||!b.discharge)return null;
+   const ch=val(b.charge,'p'),dis=val(b.discharge,'p');
+   if(!ok(ch)||!ok(dis)||Math.min(ch,dis)<0||Math.min(ch,dis)>.05)return null;
+   x=dis-ch;
+  }
+  mag+=Math.abs(x);if(b.coupling==='DC')dc+=x;else batAC+=x;
+ }
+ const eta=1-(s.loss??3)/100;
+ if(!(eta>0&&eta<=1))return null;
+ const net=ac-batAC,pv=bs.some(b=>b.coupling==='DC')?((net>=0?net/eta:net*eta)-dc)*eta:net;
+ const tolerance=Math.max(.05,Math.min(.15,.03*Math.max(Math.abs(ac),mag)));
+ if(pv< -tolerance)return null;
+ return mag>.05&&Math.abs(pv)<=tolerance?0:Math.max(0,pv);
+}
+function mixedFresh(c,s,states,now){
+ const stamps=mixedInputs(c,s).map(id=>{
+  const st=states[id];
+  if(!st||st.pvHeld||st.pvNightZero||!ok(reading(st,'p')))return NaN;
+  return Date.parse(st.last_reported||st.last_updated)
+ });
+ return stamps.length&&stamps.every(t=>ok(t)&&now-t>=-5000&&now-t<=180000)&&Math.max(...stamps)-Math.min(...stamps)<=60000;
 }
 function sourceValue(s,x){
  if(!ok(x)||x<0)return null;
@@ -342,14 +380,14 @@ function gridFlow(c,val){
  }
  return {imp:magnitude('import'),exp:magnitude('export')};
 }
-function flow(c,val){
+function flow(c,val,history=false,states=null,now=Date.now()){
  const p=sum(c.pv.map(id=>val(id,"p"))), house=val(c.house,"p");
  const pos=x=>ok(x)&&x>=0?x:null;
  const {imp,exp}=gridFlow(c,val);
  const ac=val(c.ac,"p"), batteryAC=ok(ac)?ac*(c.ac_flip?-1:1):null;
  const hoy=ok(p)?Math.max(p,0):null;
  const roof=c.vordach_aktiv?sum(c.extras.map(i=>i.sensor&&!c.pv.includes(i.sensor)?pos(val(i.sensor,"p")):null)):null;
- const gen=c.sources?.map(s=>({...s,kw:sourceValue(s,sum(s.meters.map(id=>pos(val(id,'p')))))}));
+ const gen=c.sources?.map(s=>({...s,kw:mixedSource(s)?(history?pos(val(s.estimate_id,'p')):states&&!mixedFresh(c,s,states,now)?null:mixedEstimate(c,s,val)):sourceValue(s,sum(s.meters.map(id=>pos(val(id,'p')))))}));
  const direct=gen?.filter(s=>!s.hybrid);
  const pv=gen?sum(gen.map(s=>s.kw)):c.vordach_aktiv?sum([hoy,roof]):hoy;
  // Der saldierte KOSTAL-AC-Wert enthält ein aktives Vordach bereits.
@@ -360,8 +398,8 @@ function flow(c,val){
  return {balance4:ok(balance)&&balance>=-.05?Math.max(0,balance):null,stores,pv,gen,hoy:gen?pv:hoy,roof,house:c.house?pos(house):ok(balance)&&balance>=-.05?Math.max(0,balance):null,
  soc:ok(soc)&&c.capacity?soc/c.capacity:null,bat:sum(stores.map(s=>s.ac)),imp,exp,batteryAC,residual:c.house?diff(balance,house):null};
 }
-function live(c,states){
- const v=(id,k)=>reading(states[id],k), a=flow(c,v);
+function live(c,states,now=Date.now()){
+ const v=(id,k)=>reading(states[id],k), a=flow(c,v,false,states,now);
  return {...a,pvDay:c.sources?(c.pv_day?v(c.pv_day,'e'):sum(c.sources.map(s=>sourceValue(s,v(s.day,'e'))))):c.vordach_aktiv?(c.canopy_day!==c.pv_day?sum([v(c.pv_day,"e"),v(c.canopy_day,"e")]):null):v(c.pv_day,"e"),houseDay:v(c.house_day,"e"),impDay:v(c.import_day,"e"),expDay:v(c.export_day,"e"),out:v(c.outdoor,"t")};
 }
 function foldStats(c,data,now){
@@ -374,7 +412,7 @@ function foldStats(c,data,now){
  }
  const out=new Map();
  for(const [t,map] of hist){
-  const row={t,...parts(t),...flow(c,id=>map.get(id)??null)};
+  const row={t,...parts(t),...flow(c,id=>map.get(id)??null,true)};
   const x=directions.get(t);
   if(x){
    row.imp=c.grid_flip?x.negative:x.positive;
@@ -558,9 +596,10 @@ function tiles(v,c,forecasts,met,now){
  const power=x=>fmt(ok(x)?x*1000:null,0);
  const daily=(x,fallback)=>ok(x)?"Heute "+energy(x):fallback;
  return [
-  ["sun",c.sources?.some(s=>s.side==="DC")?"Solar gesamt ≈ AC":"Solar gesamt",power(v.pv),"W",daily(v.pvDay,c.vordach_aktiv?"Mit separatem PV-Zweig":"PV · AC"),sun],
+  ["sun",c.sources?.some(mixedSource)?"Solar gesamt ≈":c.sources?.some(s=>s.side==="DC")?"Solar gesamt ≈ AC":"Solar gesamt",power(v.pv),"W",daily(v.pvDay,c.sources?.some(mixedSource)?"Hybrid-Schätzung":c.vordach_aktiv?"Mit separatem PV-Zweig":"PV · AC"),sun],
   ["home","Hausverbrauch",power(v.house),"W",daily(v.houseDay,c.house?"Hausleistung":"AC-Bilanz"),purple],
-  ["bat","Speicher",fmt(v.soc,0),"%",charge(v.bat),blue],
+  ["bat","Speicherfüllstand",fmt(v.soc,0),"%",ok(v.soc)?"Kapazität · "+fmt(c.capacity,2)+" kWh":"SoC fehlt",blue],
+  ["flow","Speicherleistung",power(ok(v.bat)?Math.abs(v.bat):null),"W",!ok(v.bat)?"Leistung fehlt":Math.abs(v.bat)<.001?"Ruhezustand":v.bat>0?"Entladung · ≈ AC":"Ladung · ≈ AC",ok(v.bat)&&v.bat<-.001?mint:blue],
   ["out","Einspeisung",power(v.exp),"W",daily(v.expDay,"Ins Netz"),mint],
   ["in","Netzbezug",power(v.imp),"W",daily(v.impDay,"Aus dem Netz"),coral],
   ["time","PV heute übrig",fmt(p.pv),"kWh","Ab "+clock(now)+" Uhr",sun],
@@ -776,9 +815,10 @@ function screen(W,model,ui){
    s+=chip(w-margin-149,y,70,"Heute","d0",day===0)+chip(w-margin-74,y,74,"Morgen","d1",day===1);
  };
  if(page===0){
-  const cols=w>=1250?(c.batteries.length?8:7):w>=714?4:2,cw=(bw-(cols-1)*gap)/cols;
-  tiles(v,c,fc,met,now).filter(a=>a[0]!=="bat"||c.batteries.length).forEach((a,i)=>add(margin+i%cols*(cw+gap),y+Math.floor(i/cols)*(106+gap),tile(cw,...a)));
-  y+=Math.ceil(8/cols)*(106+gap);
+  const items=tiles(v,c,fc,met,now).filter(a=>c.batteries.length||!["bat","flow"].includes(a[0]));
+  const cols=w>=1500?items.length:w>=1000?(c.batteries.length?5:7):w>=714?3:2,cw=(bw-(cols-1)*gap)/cols;
+  items.forEach((a,i)=>add(margin+i%cols*(cw+gap),y+Math.floor(i/cols)*(106+gap),tile(cw,...a)));
+  y+=Math.ceil(items.length/cols)*(106+gap);
   const stack=w<1000,left=stack?bw:Math.max(318,Math.round(.31*bw)),right=stack?bw:bw-left-gap;
   s+=txt(margin,y+21,day?"Morgen":"Ab jetzt",15,ink,600);
   const full=day?null:sum([v.pvDay,d.pv]);
@@ -884,7 +924,7 @@ function nightPV(c,now){
  return sin(lat)*sin(dec)+cos(lat)*cos(dec)*cos(angle)<=0;
 }
 function idleStates(c,raw,now){
- const sources=(c.sources||[]).filter(s=>s.active!==false&&s.quiet&&s.quiet_unavailable);
+ const sources=(c.sources||[]).filter(s=>s.active!==false&&!mixedSource(s)&&s.quiet&&s.quiet_unavailable);
  if(!sources.length||!nightPV(c,now))return raw;
  const protectedIds=new Set([c.house,c.grid,c.import,c.export,c.ac,c.block,...(c.batteries||[]).flatMap(b=>[b.power,b.charge,b.discharge,b.soc])]);
  let states=raw;
@@ -914,7 +954,7 @@ function displayStates(card,now){
   held.add(id);delay=Math.min(delay,left);
   if(prev.s){
    if(states===raw)states=Object.create(raw);
-   Object.defineProperty(states,id,{value:prev.s,configurable:true})
+   Object.defineProperty(states,id,{value:{...prev.s,pvHeld:true},configurable:true})
   }
  }
  if(held.size)card.graceTimer=setTimeout(()=>card.tick(false),delay);
@@ -1194,7 +1234,7 @@ class PVCard extends HTMLElement {
  tick(renew){
   if(!this.isConnected||!this.c||!this.ha)return;
   const m=this.model,c=this.c,now=Date.now();
-  m.states=displayStates(this,now);m.v=live(c,m.states);m.now=now;
+  m.states=displayStates(this,now);m.v=live(c,m.states,now);m.now=now;
   if((renew||!this.histTime)&&!this.histBusy&&now-this.histTime>300000){
    this.histBusy=true;this.histTime=now;
    efficiencies(this.ha,c,now).then(r=>{if(c===this.c)m.eff=r}).catch(()=>{m.eff={}});
@@ -1270,7 +1310,7 @@ class PVCard extends HTMLElement {
     extra='<article><small>Geräteplanung · nach Speicherreserve · '+this.ui.n+' h</small><b>'+(best?datum(best.t)+' · '+clock(best.t)+' – '+clock(best.t+this.ui.n*H)+' · '+energy(best.amount):best===false?'Kein freies Fenster':'Daten unvollständig')+'</b><small>Schätzung für flexible Lasten · Speicher in Profilreihenfolge</small></article>';
   }
   if(page===0&&!loading&&!fresh)extra=learning471(m,admin)+extra+batteryView4(m);
-  if(page===0&&d.version&&d.version!=='4.7.2b2')extra='<p class="warn">'+(m.en?'Card and backend versions differ. Reload the page.':'Karte und Backend haben unterschiedliche Versionen. Bitte die Seite neu laden.')+'</p>'+extra;
+  if(page===0&&d.version&&d.version!=='4.7.2b3')extra='<p class="warn">'+(m.en?'Card and backend versions differ. Reload the page.':'Karte und Backend haben unterschiedliche Versionen. Bitte die Seite neu laden.')+'</p>'+extra;
   if(page===1)extra=arrayCards(this,m);
   if(page===3)html=theme+'<div class="more">'+fortnight(m)+archiveView(d,m.en,m.hist)+'</div>'+html;
   if(page===4){
@@ -1783,8 +1823,8 @@ function guide(en){
 'The same array has one shared active flag in both views. The inverter has its own active flag. A hybrid can operate without active arrays. For standalone AC storage leave inverter empty, clear hybrid inclusion and check the home helper.|Manage revisions compares two saved profiles. Removing a restore point retains technical history. Diagnostics → SQLite → History shows eligible comparisons. Select a day for hourly curves. Missing data stays missing.|Enable GTI cloud adjustment under Forecast. Weather & snow sets limits and lookback. Ground snow and ten minutes of low positive output may trigger a conservative estimate. Module cover is uncertain. Under Arrays set an immediate loss for 1–168 hours or −1 to cancel.|Tables → soc stores percentages. Select an outlook timestamp to download an hourly 48 h snapshot. Background estimates use direct SQLite home measurements and may be incomplete.'],61)+topic(['mdi:database-search','SQLite · Live-Browser & Sicherung','SQLite · Live browser & backup',
   'Unter Diagnose zeigt Aufzeichnung die erfassten Minuten. Eine gültige Stunde braucht mindestens 45 Messminuten. Ein unveränderter Wert kann mehrfach erfasst werden.|Als Administrator unter Tabellen zwischen power (Leistung in kW), state (gespeicherte Daten als Baum) und growth (Dateigröße) wechseln. Eigene Zeitbereiche in UTC eingeben. Live aktualisiert die Ansicht. CSV und JSON exportieren die sichtbare Seite.|Die Datenanalyse schätzt Energie aus vorhandenen Minuten. Lücken und konstante Werte prüfen. Unter Wartung die Integrität prüfen und die vollständige SQLite-Kopie privat sichern. Teilauszüge ersetzen keine Komplettsicherung.',
   'Recording shows captured minutes. A valid hour requires at least 45 minutes. Unchanged values can be sampled repeatedly.|As an administrator, open Tables to inspect power (kW), state (stored data tree) and growth (file size). Enter custom ranges in UTC. Live refreshes the view. CSV and JSON export the current page.|Analysis estimates energy from recorded minutes. Check gaps and constant values. Use Maintenance to check integrity and keep a private full SQLite snapshot. Partial exports cannot replace a full backup.'],60)+topic(['mdi:weather-night','PV-Erzeugungsquellen · PV-Ruhemodus einrichten','PV generation sources · Set up PV idle mode',
- 'Karte bearbeiten → PV-Erzeugungsquellen. Verwende pro Messgruppe einen Namen und reine PV-Leistung. Wähle einen Summenzähler oder die Einzelgeräte. Markiere für das Lernen nur vollständig erfasste Wechselrichter. Deaktiviere die Summenoption für reine Vergleichsmessungen.|Beispiel mit zwei Quellen. Einen reinen PV-Wechselrichter als AC-Quelle wählen. Pausiert die DTU bei 0 W, aktiviere den PV-Ruhemodus. Meldet sie stattdessen unavailable, aktiviere zusätzlich „Nachts nicht verfügbar als 0 W werten“. Bei Sonnenhöhe ≤ 0° gilt das für Live-Anzeige und Minutenaufzeichnung. Historische Nullwerte sind danach nicht unterscheidbar. Externe HA-Templates bleiben unverändert. DC1 und DC2 als zweite Quelle mit Messseite DC wählen. „DC in AC-Äquivalent umrechnen“ aktivieren. Bei 3 % werden aus 1.000 W DC geschätzte 970 W AC. Das ist keine Messung der tatsächlichen AC-Abgabe bei direkter Batterieladung. Keine zweite Verlustkorrektur am AC-Sensor vornehmen. Wenn ihr Ertrag im Hybrid-AC enthalten ist, den entsprechenden Haken setzen. Das verhindert erneutes Addieren in der Hausbilanz. Tageszähler je Quelle auf derselben Messseite wählen oder einen gemeinsamen Tageszähler unter Messwerte eintragen.|Netz, Haus, Batterieleistung und Hybrid-AC mit Speicheranteil auslassen. Speichern & synchronisieren wählen.|Unter Diagnose → Sensorzeiten erscheint Ruhemodus bei 0 W und Sonnenhöhe bis 2° oder Globalstrahlung bis 15 W/m². Bei fehlender Entität, unknown, unavailable am Tag oder veralteter positiver Leistung bleibt die Warnung aktiv. Eine unterbrochene Verbindung bei unveränderten 0 W ist nachts nicht erkennbar.',
- 'Edit card → PV generation sources. Name each group and select PV-only power. Use a total or individual meters. Link fully covered inverters for learning. Exclude comparison meters from the total.|Example with two sources. Use AC for a PV-only inverter. Enable idle mode if reporting stops at zero. For sleeping devices reporting unavailable, also enable Treat unavailable as 0 W at night. At solar elevation ≤ 0°, this affects live readings and minute history. Historical zeros are indistinguishable. External HA templates remain unchanged. Group DC1 and DC2, select DC and enable “Convert DC to AC equivalent”. At 3%, 1,000 W DC becomes an estimated 970 W AC. This does not measure AC output during direct battery charging. Leave AC meters unadjusted. If their output is included in net hybrid AC, tick that option to avoid counting it twice in home load. Select daily counters on the same side or override them with a site counter under Meters.|Leave grid, home, battery and hybrid AC meters unchecked. Select Save & sync.|Diagnostics → Sensor timing shows Idle for 0 W at solar elevation up to 2° or GHI up to 15 W/m². Missing entities, unknown, daytime unavailability and stale positive readings still trigger warnings. A connection loss at a steady zero cannot be detected during idle time.'],42)+topic(['mdi:battery','48 Stunden & Verbrauch','48 hours & demand','SQLite sammelt jede Minute Leistungswerte. 45 Minuten reichen für ein Stundenmittel. Ergänzend dienen Recorder, AC-Bilanz und Differenzen des Tageszählers. n zeigt vergleichbare Stunden früherer Tage. Unter drei Werten ist die Schätzung vorläufig.|Auf breiten Karten steht die Kurve links, Speicher & Netz rechts. Auf schmalen Karten stehen sie untereinander. Öffne Stundenbilanz und scrolle in der Tabelle. Die blaue Linie zeigt den Ladezustand, die goldene Linie das gewichtete SOC-Minimum. Netzbezug und Einspeisung stehen getrennt in der Stundenbilanz. Lücken stoppen die Simulation. Keine Gerätesteuerung.','SQLite samples power every minute. Hourly averages require 45 samples. Recorder, AC balance and daily meter differences fill gaps. n counts historical hours. Estimates below three samples are preliminary.|On wide cards the plot sits on the left and Storage & grid on the right. Narrow cards stack both panels. Expand Hourly balance and scroll within the table. Blue shows SOC, gold the weighted floor. Import and export are separate. Missing values stop simulation. No device control.'],41)+'</section>'+helperGuide+templateLibrary472(en)+'<section class="helpbox manual"><h3><ha-icon icon="mdi:tab"></ha-icon>'+text('Dashboard verwenden','Use the dashboard')+'</h3><p>'+text('Wähle einen Reiter, um seine Werte, Einstellungen und Beispiele zu sehen.','Choose a tab to explore its readings, settings and examples.')+'</p>'+
+ 'Karte bearbeiten → PV-Erzeugungsquellen. Verwende pro Messgruppe einen Namen und reine PV-Leistung. Wähle einen Summenzähler oder die Einzelgeräte. Markiere für das Lernen nur vollständig erfasste Wechselrichter. Deaktiviere die Summenoption für reine Vergleichsmessungen.|Beispiel mit zwei Quellen. Einen reinen PV-Wechselrichter als AC-Quelle wählen. Pausiert die DTU bei 0 W, aktiviere den PV-Ruhemodus. Meldet sie stattdessen unavailable, aktiviere zusätzlich „Nachts nicht verfügbar als 0 W werten“. Bei Sonnenhöhe ≤ 0° gilt das für Live-Anzeige und Minutenaufzeichnung. Historische Nullwerte sind danach nicht unterscheidbar. Externe HA-Templates bleiben unverändert. DC1 und DC2 als zweite Quelle mit Messseite DC wählen. „DC in AC-Äquivalent umrechnen“ aktivieren. Bei 3 % werden aus 1.000 W DC geschätzte 970 W AC. Das ist keine Messung der tatsächlichen AC-Abgabe bei direkter Batterieladung. Keine zweite Verlustkorrektur am AC-Sensor vornehmen. Wenn ihr Ertrag im Hybrid-AC enthalten ist, den entsprechenden Haken setzen. Das verhindert erneutes Addieren in der Hausbilanz. Tageszähler je Quelle auf derselben Messseite wählen oder einen gemeinsamen Tageszähler unter Messwerte eintragen.|Netz, Haus, Batterieleistung und Hybrid-AC mit Speicheranteil auslassen. Speichern & synchronisieren wählen.|Unter Diagnose → Sensorzeiten erscheint Ruhemodus bei 0 W und Sonnenhöhe bis 2° oder Globalstrahlung bis 15 W/m². Bei fehlender Entität, unknown, unavailable am Tag oder veralteter positiver Leistung bleibt die Warnung aktiv. Eine unterbrochene Verbindung bei unveränderten 0 W ist nachts nicht erkennbar.|Fehlen reine PV-Messwerte, wähle Hybrid AC · Batteriekorrektur. Ein vorzeichenbehafteter AC-Saldo je Wechselrichter (Plus Abgabe, Minus Aufnahme), genau ein aktiver Wechselrichter und seine Speicher mit Leistung, Kopplung und AC-Saldo-Zuordnung sind nötig. Den AC-Saldo auch unter Messwerte setzen. Ein DC-Akku wird am DC-Messpunkt mit dem Wechselrichterverlust in beiden Richtungen umgerechnet, ein AC-Akku direkt verrechnet. Tagesertrag nur aus einer reinen PV-Quelle. Aktuelle, zeitgleiche Werte erforderlich (180 s Alter, 60 s Versatz). Kleine Restwerte bei aktivem Akku werden toleriert (50–150 W). Schätzungen werden separat pro Minute in SQLite erfasst (pv_estimate.*). Alte Rohwerte bleiben bestehen. Diagnose meldet mögliche Batterieanteile in reinen PV-Quellen bei Dunkelheit. Die Übersicht trennt Speicherleistung und SoC.',
+ 'Edit card → PV generation sources. Name each group and select PV-only power. Use a total or individual meters. Link fully covered inverters for learning. Exclude comparison meters from the total.|Example with two sources. Use AC for a PV-only inverter. Enable idle mode if reporting stops at zero. For sleeping devices reporting unavailable, also enable Treat unavailable as 0 W at night. At solar elevation ≤ 0°, this affects live readings and minute history. Historical zeros are indistinguishable. External HA templates remain unchanged. Group DC1 and DC2, select DC and enable “Convert DC to AC equivalent”. At 3%, 1,000 W DC becomes an estimated 970 W AC. This does not measure AC output during direct battery charging. Leave AC meters unadjusted. If their output is included in net hybrid AC, tick that option to avoid counting it twice in home load. Select daily counters on the same side or override them with a site counter under Meters.|Leave grid, home, battery and hybrid AC meters unchecked. Select Save & sync.|Diagnostics → Sensor timing shows Idle for 0 W at solar elevation up to 2° or GHI up to 15 W/m². Missing entities, unknown, daytime unavailability and stale positive readings still trigger warnings. A connection loss at a steady zero cannot be detected during idle time.|If PV-only measurements are unavailable, select Hybrid AC · battery correction. One signed AC meter per inverter (positive output, negative input), one active linked inverter and its batteries with power, coupling and included-in-AC settings are required. Assign net AC under Meters too. DC battery flow is converted in both directions using inverter loss; AC battery flow is used directly. Daily yield must measure PV only. Recent, synchronized values required (180 s age, 60 s skew). Small residuals during storage activity are tolerated (50–150 W). Estimates are stored separately per minute in SQLite (pv_estimate.*), preserving old raw values. Diagnostics flag possible battery energy in PV-only readings at night. Overview separates battery power and SOC.'],42)+topic(['mdi:battery','48 Stunden & Verbrauch','48 hours & demand','SQLite sammelt jede Minute Leistungswerte. 45 Minuten reichen für ein Stundenmittel. Ergänzend dienen Recorder, AC-Bilanz und Differenzen des Tageszählers. n zeigt vergleichbare Stunden früherer Tage. Unter drei Werten ist die Schätzung vorläufig.|Auf breiten Karten steht die Kurve links, Speicher & Netz rechts. Auf schmalen Karten stehen sie untereinander. Öffne Stundenbilanz und scrolle in der Tabelle. Die blaue Linie zeigt den Ladezustand, die goldene Linie das gewichtete SOC-Minimum. Netzbezug und Einspeisung stehen getrennt in der Stundenbilanz. Lücken stoppen die Simulation. Keine Gerätesteuerung.','SQLite samples power every minute. Hourly averages require 45 samples. Recorder, AC balance and daily meter differences fill gaps. n counts historical hours. Estimates below three samples are preliminary.|On wide cards the plot sits on the left and Storage & grid on the right. Narrow cards stack both panels. Expand Hourly balance and scroll within the table. Blue shows SOC, gold the weighted floor. Import and export are separate. Missing values stop simulation. No device control.'],41)+'</section>'+helperGuide+templateLibrary472(en)+'<section class="helpbox manual"><h3><ha-icon icon="mdi:tab"></ha-icon>'+text('Dashboard verwenden','Use the dashboard')+'</h3><p>'+text('Wähle einen Reiter, um seine Werte, Einstellungen und Beispiele zu sehen.','Choose a tab to explore its readings, settings and examples.')+'</p>'+
   tabs.map(page).join('')+'</section><section class="helpbox"><h3><ha-icon icon="mdi:chart-bell-curve"></ha-icon>'+text('So funktioniert das Lernen','How learning works')+'</h3>'+learnTopics.map((topicData,i)=>topic(topicData,i+7)).join('')+'</section></section>';
 }
 
@@ -2057,7 +2097,7 @@ function dbMount(card,m){
    if(tab===3){
     out.innerHTML=grid([[t('Stichproben','Samples'),r.count],[t('Abdeckung','Coverage'),fmt(100*r.count/(r.count+r.missing||1),1)+' %'],[t('Fehlend','Missing'),r.missing+' min'],[t('Längste Lücke','Longest gap'),r.gap+' min'],['Min / Max',fmt(r.minimum,3)+' / '+fmt(r.maximum,3)+' kW'],['Ø',fmt(r.mean,3)+' kW'],['+ / −',fmt(r.positive,3)+' / '+fmt(r.reverse,3)+' kWh'],[t('Negative Werte','Negative samples'),r.negative],[t('Unverändert','Repeated'),r.same],[t('Längste konstante Phase','Longest flat period'),r.flat+' min']])+
     '<small>'+t('Rohwerte · Energie nur aus gemessenen Minuten. Zoom über Zeitraum.','Raw values · energy from sampled minutes only. Zoom via range.')+' Ø '+r.step+' min</small>'+dbPlot(r.points,'kW',en,r.step*60)+
-    '<p>'+esc([r.gap>=15?t('⚠ Datenlücke ab 15 min','⚠ Gap of 15 min or more'):'',r.flat>=60?t('Konstant ≥ 1 h · Ruhemodus prüfen','Flat ≥ 1 h · check idle mode'):'',r.negative&&m.c.pv.includes(get('sensor'))?t('⚠ Negative PV-Leistung','⚠ Negative PV power'):'',m.c.ac_limit&&m.c.pv.includes(get('sensor'))&&r.maximum>m.c.ac_limit*1.1?t('⚠ Spitze über AC-Limit','⚠ Peak above AC limit'):''].filter(Boolean).join(' · '))+'</p>';return
+    '<p>'+esc([r.gap>=15?t('⚠ Datenlücke ab 15 min','⚠ Gap of 15 min or more'):'',r.flat>=60?t('Konstant ≥ 1 h · Ruhemodus prüfen','Flat ≥ 1 h · check idle mode'):'',r.negative&&m.c.pv.includes(get('sensor'))&&!(m.c.sources||[]).some(s=>mixedSource(s)&&s.meters.includes(get('sensor')))?t('⚠ Negative PV-Leistung','⚠ Negative PV power'):'',m.c.ac_limit&&m.c.pv.includes(get('sensor'))&&r.maximum>m.c.ac_limit*1.1?t('⚠ Spitze über AC-Limit','⚠ Peak above AC limit'):''].filter(Boolean).join(' · '))+'</p>';return
    }
    const unit=get('unit');
    const fields=state?['Key','Value']:growth?['hour','size']:['minute','sensor','kw'];
@@ -2130,7 +2170,7 @@ function dbMount(card,m){
 function databaseView(m,d){
  const t=(de,en)=>m.en?en:de,db=d.database;
  const heading='<h3>SQLite · '+t('Datenbank & Aufzeichnung','Database & recording')+'</h3>';
- if(!db)return heading+'<small>'+t('Warte auf Backend 4.7.2b2 …','Waiting for backend 4.7.2b2 …')+'</small>';
+ if(!db)return heading+'<small>'+t('Warte auf Backend 4.7.2b3 …','Waiting for backend 4.7.2b3 …')+'</small>';
  if(db.error)return heading+'<p class="warn">'+t('Lesefehler','Read failed')+' · '+esc(db.error)+'</p>';
  const w=db.write||{},now=Date.now()/1000,stamp5=x=>stamp(x,m.en);
  const bytes=n=>n>=1073741824?fmt(n/1073741824,2)+' GiB':n>=1048576?fmt(n/1048576,2)+' MiB':fmt(n/1024,1)+' KiB';
@@ -2142,13 +2182,13 @@ function databaseView(m,d){
  const trend=db.trend||[],delta=trend.length?db.size-trend[0][1]:0;
  const source=m.hist.sources||{};
  const entries=Object.entries(db.meters||{}).sort(([a],[b])=>Number(b===m.c.house)-Number(a===m.c.house));
- const reason={stale:t('Veraltete Leistung','Stale power'),missing:t('Entität fehlt','Entity missing'),invalid:t('Kein Zahlenwert','Invalid value'),unit:t('W oder kW erforderlich','Expected W or kW')};
+ const reason={estimate:t('Hybrid-Schätzung fehlt','Hybrid estimate unavailable'),stale:t('Veraltete Leistung','Stale power'),missing:t('Entität fehlt','Entity missing'),invalid:t('Kein Zahlenwert','Invalid value'),unit:t('W oder kW erforderlich','Expected W or kW')};
  const tog=(id,name,body)=>'<details data-detail="db-'+id+'"><summary>'+esc(name)+'</summary>'+body+'</details>';
  const meter=([id,row],idx)=>{
    const a=row.hours.slice(0,24),n=row.hours[24],complete=a.filter(x=>x>=45).length;
    const percentage=fmt(a.reduce((s,x)=>s+x,0)/14.4,1);
-   const issue=w.inferred?.includes(id)?t('Nacht · 0 W angenommen','Night · assumed 0 W'):reason[w.reasons?.[id]];
-   const title=(m.states?.[id]?.attributes?.friendly_name||id);
+   const issue=w.estimated?.includes(id)?t("Hybrid-Schätzung","Hybrid estimate"):w.inferred?.includes(id)?t('Nacht · 0 W angenommen','Night · assumed 0 W'):reason[w.reasons?.[id]];
+   const title=(m.c.sources?.find(s=>s.estimate_id===id)?.name?m.c.sources.find(s=>s.estimate_id===id).name+' · '+t('PV geschätzt','PV estimated'):m.states?.[id]?.attributes?.friendly_name||id);
    const strip=a.map((x,j)=>'<span title="'+clock(db.start*1000+(j-24)*H)+' · '+x+'/60" style="flex:1;background:'+(x>=45?'#43bd9e':x?'#da9d31':'#536176')+';border-radius:3px"></span>').join('');
    return '<div style="padding:10px 0;overflow-wrap:anywhere"><b>'+esc(title)+'</b> · '+n+'/45 min · '+complete+'/24 h · '+percentage+' %'+(issue?' <strong class="warn">'+issue+'</strong>':'')+
     '<small>'+esc(id)+' · '+t('Letzte Minute','Last minute')+' '+stamp5(row.last)+'</small><div style="height:12px;display:flex;gap:2px;margin:6px 0">'+strip+'</div>'+
@@ -2203,12 +2243,22 @@ function commissioning(m,d={}){
  if(late.length)add(0,2,t('Zeitversatz prüfen · ','Check timestamps · ')+late.map(r=>r.id+' '+r.issue).join(', '),50);
  if(!sections[0].items.length)add(0,seen.size?0:1,seen.size?seen.size+t(' Messwerte mit passender Einheit',' readings with valid units'):t('Zuerst Sensoren im Karteneditor zuordnen.','Assign sensors in the card editor first.'),50);
  if(!pv.length)add(1,2,t('Reine PV-Leistung für den Ist-Vergleich zuordnen.','Assign PV-only power to compare actual production.'),50);
- const common=list(pv).filter(id=>pv.indexOf(id)!==pv.lastIndexOf(id)||[c.ac,c.house,...grid,...bat].includes(id));
+ const mixedIds=(c.sources||[]).filter(mixedSource).flatMap(s=>s.meters);
+ const common=list(pv).filter(id=>pv.indexOf(id)!==pv.lastIndexOf(id)||[c.house,...grid,...bat].includes(id)||id===c.ac&&!mixedIds.includes(id));
  if(common.length)add(1,3,t('PV-Sensor mehrfach verwendet. Messgruppen und Hybrid-Saldo trennen · ','PV sensor reused. Separate groups and hybrid AC · ')+common.join(', '),50);
  for(const s of c.sources||[]){
-  if(!s.meters.length||!ok(sourceValue(s,1)))add(1,3,s.name+t(' · Messwert und DC-Umrechnung prüfen.',' · Check meter and DC conversion.'),50);
+  if(mixedSource(s)){
+   const current=states&&mixedFresh(c,s,states,now)?mixedEstimate(c,s,val):null;
+   if(!ok(current))add(1,2,s.name+t(' · Hybrid-Schätzung nicht möglich. Zuordnung, Richtung, Zeitstempel und Speicher prüfen.',' · Hybrid estimate unavailable. Check links, signs, timestamps and storage.'),50);
+   else add(1,0,s.name+t(' · PV aus Hybridbilanz geschätzt',' · PV estimated from hybrid balance')+' · '+watt(current),50);
+  }else if(!s.meters.length||!ok(sourceValue(s,1)))add(1,3,s.name+t(' · Messwert und DC-Umrechnung prüfen.',' · Check meter and DC conversion.'),50);
+  // A positive source at night with a discharging linked battery can be a mixed meter.
+  const linked=mixedBatteries(c,s);
+  const output=v.gen?.find(x=>x.id===s.id)?.kw;
+  if(nightPV(c,now)&&output>.1&&linked.some(b=>battery(b,val).kw>.1))
+   add(1,2,s.name+(mixedSource(s)?t(' · Hybrid-Schätzung bei Dunkelheit. Wirkungsgrad, Vorzeichen und Messgrenze prüfen.',' · Hybrid estimate at night. Check efficiency, signs and meter boundary.'):t(' · PV bei Dunkelheit und Batterieentladung. Reine PV-Quelle prüfen; ggf. Hybrid AC mit Batteriekorrektur verwenden.',' · PV at night while battery discharges. Check PV-only input or use hybrid AC with battery correction.')),50);
  }
- for(const id of list(pv))if(val(id)<0&&!pending(id))add(1,3,id+t(' · negative PV-Leistung. Messrichtung prüfen.',' · Negative PV. Check polarity.'),2);
+ for(const id of list(pv))if(!mixedIds.includes(id)&&val(id)<0&&!pending(id))add(1,3,id+t(' · negative PV-Leistung. Messrichtung prüfen.',' · Negative PV. Check polarity.'),2);
  for(const b of c.batteries){
   if(!b.soc||!b.power&&!(b.charge&&b.discharge))add(1,2,b.name+t(' · Ladezustand und Speicherleistung ergänzen.',' · Add SOC and battery power.'),3);
   if(b.included&&!c.ac)add(1,2,b.name+t(' · Hybrid-Saldo fehlt. Bei separatem AC-Speicher Zuordnung prüfen.',' · Missing hybrid AC. Check inclusion for standalone storage.'),3);
@@ -2276,7 +2326,7 @@ function diagnostics(card,m,d){
  const detail=(k,title,x)=>'<details data-detail="'+k+'"><summary>'+esc(title)+'</summary>'+x+'</details>';
  const json=x=>'<pre>'+esc(JSON.stringify(x,null,2))+'</pre>';
  const btn=(k,v)=>'<button data-cmd="'+k+'">'+esc(v)+'</button>';
- const bars=[['PV',v.pv],...(v.gen||[]).map(s=>[s.name+' · '+(s.side==='DC'?'DC −'+fmt(s.loss,1)+' % ≈ AC':'AC')+(s.hybrid?' → Hybrid AC':''),s.kw]),['Haus',v.house],['Netz',diff(v.imp,v.exp)],['Hybrid AC',v.batteryAC],...v.stores.map(s=>[s.name,s.ac]),['Δ AC',v.residual]];
+ const bars=[['PV',v.pv],...(v.gen||[]).map(s=>[s.name+' · '+(mixedSource(s)?'Hybrid AC ≈ PV':s.side==='DC'?'DC −'+fmt(s.loss,1)+' % ≈ AC':'AC')+(s.hybrid?' → Hybrid AC':''),s.kw]),['Haus',v.house],['Netz',diff(v.imp,v.exp)],['Hybrid AC',v.batteryAC],...v.stores.map(s=>[s.name,s.ac]),['Δ AC',v.residual]];
  const readings=measurements(c).map(([label,id,u,flip])=>{
   const s=(m.states||card.ha.states)[id],x=reading(s,u);
   return '<article class="'+(m.held?.has(id)||ok(x)?'ok':'warn')+'">'+esc(label)+' · '+esc(s?.state??'–')+' '+esc(s?.attributes?.unit_of_measurement)+' → '+fmt(ok(x)?x*(flip?-1:1):null,3)+' '+({p:'kW',s:'%',e:'kWh',t:'°C'}[u])+(flip?' (−)':'')+'<small>'+esc(id)+' · '+esc(s?.attributes?.friendly_name)+' · '+stamp(Date.parse(s?.last_updated)/1000)+' · '+age(Date.parse(s?.last_updated)/1000)+'</small></article>'
@@ -2341,13 +2391,19 @@ class PVEditor extends HTMLElement {
     this.baseline=JSON.stringify(this.a);
     if(this.initialFile)await this.import(this.initialFile);
    }
-  }catch(e){this.shadowRoot.textContent=e.message||"Backend 4.7.2b2?";this.started=false}finally{this.initialFile=null}
+  }catch(e){this.shadowRoot.textContent=e.message||"Backend 4.7.2b3?";this.started=false}finally{this.initialFile=null}
  }
  edit(el){
   const path=el.dataset.path,keys=path.split('.'),k=keys.pop(),obj=keys.reduce((x,k)=>k==="port"?(x.port??={}):x[k],this.a);
   const x=el.type==='checkbox'?el.checked:['range','number'].includes(el.type)?num(el.value):el.value;
   if((x==null||x===0&&keys.includes('parts'))&&el.type==='number')delete obj[k];else obj[k]=x;
   if(path==='pv')this.a.pv=list(x);
+  if(/^sources\.\d+\.side$/.test(path)&&x==='HYBRID_AC'){
+   obj.quiet=false;obj.quiet_unavailable=false;obj.convert=false;obj.hybrid=true;
+   // Same raw AC sensor may serve both the estimate and the house balance.
+   if(!this.a.ac&&obj.meters?.length===1)this.a.ac=obj.meters[0];
+   this.render();return;
+  }
   this.shadowRoot.querySelectorAll('[data-path]').forEach(other=>{if(other!==el&&other.dataset.path===path){if(other.type==='checkbox')other.checked=x;else other.value=x}});
   this.preview()
  }
@@ -2374,12 +2430,21 @@ class PVEditor extends HTMLElement {
   }
   this.shadowRoot.querySelectorAll('[data-conversion]').forEach(box=>{
    const k=box.dataset.conversion,src=at(this.a,k.slice(0,-1));
-   box.hidden=src.side!=='DC';
-   box.querySelector('[data-loss]').hidden=!src.convert;
+   box.hidden=src.side!=='DC'&&!mixedSource(src);
+   box.querySelector('[data-loss]').hidden=!src.convert&&!mixedSource(src);
+   const onlyDC=box.querySelector('[data-only-dc]');
+   const dcHint=box.querySelector('[data-dc-hint]');if(dcHint)dcHint.hidden=mixedSource(src);
+   if(onlyDC)onlyDC.hidden=mixedSource(src);
+   const mixedBox=this.shadowRoot.querySelector('[data-mixed="'+k+'"]');
+   if(mixedBox)mixedBox.hidden=!mixedSource(src);
    const raw=sum(src.meters.map(id=>reading(states[id],'p')));
-   const result=sourceValue(src,raw);
+   const result=mixedSource(src)?(mixedFresh(this.a,src,states,Date.now())?mixedEstimate(this.a,src,id=>reading(states[id],'p')):null):sourceValue(src,raw);
    const preview=this.shadowRoot.querySelector('[data-estimate="'+k+'"]');
-   preview.textContent=ok(raw)?fmt(raw*1000,0)+' W '+src.side+(src.side==='DC'&&ok(result)?' → ≈ '+fmt(result*1000,0)+' W AC':''):'–';
+   preview.textContent=mixedSource(src)?(ok(result)?this.T('PV geschätzt · ','PV estimated · ')+fmt(result*1000,0)+' W':this.T('Schätzung fehlt · AC-Saldo, Speicherzuordnung und aktuelle Werte prüfen','Estimate unavailable · check net AC, battery links and recent readings')):ok(raw)?fmt(raw*1000,0)+' W '+src.side+(src.side==='DC'&&ok(result)?' → ≈ '+fmt(result*1000,0)+' W AC':''):'–';
+   this.shadowRoot.querySelectorAll('[data-path]').forEach(el=>{
+    if(el.dataset.path===k+'flip')el.disabled=mixedSource(src)&&src.meters.length===1&&src.meters[0]===this.a.ac;
+    if(el.dataset.path===k+'quiet'||el.dataset.path===k+'quiet_unavailable')el.disabled=mixedSource(src)||el.dataset.path.endsWith('quiet_unavailable')&&!src.quiet;
+   });
   });
   const panel=this.shadowRoot.querySelector('[data-pv-idle]');
   if(panel?.dataset){
@@ -2417,7 +2482,7 @@ class PVEditor extends HTMLElement {
    status.innerHTML=[[(c.weather&&ok(c.lat)&&ok(c.lon))?'✓':'○',t('Standort & Wetter','Site & weather')],[c.inverters.length?'✓':'○',c.inverters.length+' '+t('Wechselrichter','Inverters')],[count&&count===active.length?'✓':'⚠',count+'/'+active.length+' '+t('Flächen zugeordnet','arrays linked')],[good?'✓':'⚠',sources.length+' '+t('PV-Quellen','PV sources')],[ok(flow.house)&&ok(flow.imp)&&ok(flow.exp)?'✓':'○',t('Haus & Netz','Home & grid')],['i',meters+'/'+count+' '+t('Flächensensoren','array meters')],['○',a.planes.length-active.length+' '+t('inaktive Flächen','inactive arrays')]].map(([x,y])=>'<span>'+x+' · '+esc(y)+'</span>').join('')
   }
   if(this.a.guide440){this.check();return}
-  this.shadowRoot.querySelector('.hero').innerHTML='<small>PV OPTIMIERER　/　4.7.2b2</small><h2><ha-icon icon="mdi:map-marker"></ha-icon> '+esc(c.location)+'</h2><small>'+fmt(c.lat,5)+'° · '+fmt(c.lon,5)+'°</small>'+grid([['PV',fmt(sum(c.planes.map(p=>p.kwp)),3)+' kWp'],[this.T('Flächen','Arrays'),c.planes.length],[this.T('Wechselrichter','Inverters'),c.inverters.length],[this.T('Speicher','Storage'),c.batteries.length+' · '+fmt(c.capacity,2)+' kWh']]);
+  this.shadowRoot.querySelector('.hero').innerHTML='<small>PV OPTIMIERER　/　4.7.2b3</small><h2><ha-icon icon="mdi:map-marker"></ha-icon> '+esc(c.location)+'</h2><small>'+fmt(c.lat,5)+'° · '+fmt(c.lon,5)+'°</small>'+grid([['PV',fmt(sum(c.planes.map(p=>p.kwp)),3)+' kWp'],[this.T('Flächen','Arrays'),c.planes.length],[this.T('Wechselrichter','Inverters'),c.inverters.length],[this.T('Speicher','Storage'),c.batteries.length+' · '+fmt(c.capacity,2)+' kWh']]);
   this.shadowRoot.querySelectorAll('[data-angle]').forEach(el=>{
     const p=this.a.planes[el.dataset.angle];
     el.innerHTML='<svg viewBox="0 0 300 105" width="100%"><g fill="currentColor" text-anchor="middle" font-size="11"><text x="60" y="12">N</text><text x="60" y="104">S</text><text x="12" y="59">W</text><text x="108" y="59">E</text><text x="215" y="101">'+fmt(p.tilt,0)+'°</text></g><circle cx="60" cy="55" r="34" stroke="currentColor" fill="none" opacity=".4"/><path transform="rotate('+(+p.azimuth||0)+' 60 55)" d="M60 21L50 74L60 66L70 74Z" fill="#e69f18"/><path d="M158 83H285" stroke="currentColor"/><path d="M171 80h75" transform="rotate(-'+(+p.tilt||0)+' 171 80)" stroke="#d99c27" stroke-width="8"/></svg>'
@@ -2593,7 +2658,7 @@ class PVEditor extends HTMLElement {
  layoutSetup472(){
   const root=this.shadowRoot,t=this.T.bind(this),step=this.setupStep,wrap=root.querySelector('.wrap');
   const titles=t('Standort & Wetter|Wechselrichter & Dachflächen|PV-Erzeugungsmessung|Speicher (optional)|Netzanschluss|Hausverbrauch & Helper|Plausibilität prüfen|Zusammenfassung','Site & weather|Inverters & arrays|PV generation meters|Storage (optional)|Grid connection|Home load & helpers|Validate|Review').split('|');
-  const desc=t('Standort prüfen. Wetterdaten werden nach dem Speichern geladen.|Lege die Wechselrichter mit ihren Dachflächen an. Der Wechselrichter-Assistent führt durch Typ, Technik, Flächen und Messung. Ergänze bei Bedarf weitere Geräte.|Ordne nur reine PV-Leistung zu. Bei einem Hybridgerät kannst du DC-Eingänge zusammenfassen. Der gemischte AC-Saldo gehört separat zur Hausbilanz.|Ohne Speicher einfach weiter. Für einen unabhängigen AC-Speicher keine Hybrid-Zuordnung setzen.|Wähle einen vorzeichenbehafteten Sensor oder zwei getrennte Sensoren. Prüfe unten die Live-Vorschau.|Ordne einen Hausleistungssensor zu oder nutze die berechnete Bilanz. Tageszähler und Temperatur sind optional. Die Vorlagen helfen bei der Erstellung in Home Assistant.|Prüfe den noch ungespeicherten Entwurf mit den aktuellen Sensorwerten. Hinweise ändern keine Werte. Wetter und Verbrauchsprofil werden nach dem Speichern geprüft.|Kontrolliere die Zuordnungen. Erst Speichern & synchronisieren schreibt die Anlage zentral.','Check the site. Weather loads after saving.|Add inverters and their arrays. The inverter assistant covers type, hardware, arrays and meters. Add further devices if needed.|Assign PV-only power. For hybrid devices, group DC inputs. Assign mixed AC separately for home balance.|Continue if there is no battery. Do not select hybrid inclusion for independent AC storage.|Choose one signed meter or two separate meters. Check the live preview below.|Assign a home meter or use calculated balance. Daily counters and temperature are optional. Example templates help you create helpers in Home Assistant.|Check the unsaved draft using current readings. Hints do not alter readings. Weather and load history are checked after saving.|Review the assignments. Only Save & sync writes the central profile.').split('|');
+  const desc=t('Standort prüfen. Wetterdaten werden nach dem Speichern geladen.|Lege die Wechselrichter mit ihren Dachflächen an. Der Wechselrichter-Assistent führt durch Typ, Technik, Flächen und Messung. Ergänze bei Bedarf weitere Geräte.|Wähle reine AC-/DC-PV-Leistung oder Hybrid AC mit Batteriekorrektur. Der saldierte AC-Wert gehört auch zur Hausbilanz.|Ohne Speicher einfach weiter. Für einen unabhängigen AC-Speicher keine Hybrid-Zuordnung setzen.|Wähle einen vorzeichenbehafteten Sensor oder zwei getrennte Sensoren. Prüfe unten die Live-Vorschau.|Ordne einen Hausleistungssensor zu oder nutze die berechnete Bilanz. Tageszähler und Temperatur sind optional. Die Vorlagen helfen bei der Erstellung in Home Assistant.|Prüfe den noch ungespeicherten Entwurf mit den aktuellen Sensorwerten. Hinweise ändern keine Werte. Wetter und Verbrauchsprofil werden nach dem Speichern geprüft.|Kontrolliere die Zuordnungen. Erst Speichern & synchronisieren schreibt die Anlage zentral.','Check the site. Weather loads after saving.|Add inverters and their arrays. The inverter assistant covers type, hardware, arrays and meters. Add further devices if needed.|Select PV-only AC/DC or hybrid AC with battery correction. Assign signed net AC for home balance too.|Continue if there is no battery. Do not select hybrid inclusion for independent AC storage.|Choose one signed meter or two separate meters. Check the live preview below.|Assign a home meter or use calculated balance. Daily counters and temperature are optional. Example templates help you create helpers in Home Assistant.|Check the unsaved draft using current readings. Hints do not alter readings. Weather and load history are checked after saving.|Review the assignments. Only Save & sync writes the central profile.').split('|');
   const ids=['site','plant440','sources','batteries','network','meters'];
   const selected=step<6?root.getElementById(ids[step]):null;
   const panel=document.createElement('section');panel.className='setup472';
@@ -2713,14 +2778,17 @@ class PVEditor extends HTMLElement {
 
   html+=section('batteries',t('Speicher','Battery'),(b,k)=>field(k+'model',t('Modell','Model'))+field(k+'coupling',t('Kopplung','Coupling'),['AC','DC'])+field(k+'link',t('WR','Inverter'),[['','–'],...a.inverters.map(v=>[v.id,v.name])])+check(k+'included',t('Bereits im AC-Saldo enthalten','Included in hybrid AC'))+'<div data-battery472="'+k.split('.')[1]+'"></div>'+wrap(...['gross','net','in_kw','out_kw','min','max','eff'].map((x,i)=>n(k+x,(t('Brutto kWh|Netto kWh|Laden kW|Entladen kW|Min SOC|Max SOC|Wirkungsgrad %','Gross kWh|Net kWh|Charge kW|Discharge kW|Min SOC|Max SOC|Efficiency %')).split('|')[i])))+sensor(k+'soc','SOC','s')+sensor(k+'power',t('Saldo (+ Entladen)','Net (+ discharge)'))+check(k+'flip',t('Positiv bei Ladung','Positive on charge'))+'<p>'+t('Alternativ zwei positive Leistungen wählen.','Alternatively select two positive powers.')+'</p>'+sensor(k+'charge','IN')+sensor(k+'discharge','OUT')+sensor(k+'ein','IN kWh','e')+sensor(k+'eout','OUT kWh','e'));
   let energyFields=section('sources',t('PV-Erzeugungsquellen','PV generation sources'),(p,k)=>
-   sensor(k+'meters',t('Reine PV-Leistung · W oder kW','PV-only power · W or kW'))+
-   '<p>'+t('Gesamtzähler oder einzelne Geräte. DC1 und DC2 desselben Geräts gemeinsam auswählen. Gemischte AC-Leistung mit Batterie gehört unter Messwerte.','Use a total meter or separate devices. Select DC1 and DC2 on the same unit together. Enter net AC including storage under Meters.')+'</p>'+
-   field(k+'side',t('Messseite','Meter side'),['AC','DC'])+
-   '<div data-conversion="'+k+'">'+check(k+'convert',t('DC in AC-Äquivalent umrechnen','Convert DC to AC equivalent'))+
+   sensor(k+'meters',t('Leistungssensor(en) · W oder kW','Power meter(s) · W or kW'))+
+   '<p>'+t('Gesamtzähler oder einzelne Geräte. DC1 und DC2 desselben Geräts gemeinsam auswählen. Für einen gemeinsamen AC-Saldo mit Batterie wähle Hybrid AC mit Batteriekorrektur.','Use a total meter or separate devices. Select DC1 and DC2 on the same unit together. For shared AC including storage select Hybrid AC with battery correction.')+'</p>'+
+   field(k+'side',t('Messseite / Messart','Meter side / type'),[['AC',t('AC · reine PV','AC · PV only')],['DC',t('DC · reine PV','DC · PV only')],['HYBRID_AC',t('Hybrid AC · Batteriekorrektur','Hybrid AC · battery correction')]])+
+   '<div data-conversion="'+k+'"><div data-only-dc>'+check(k+'convert',t('DC in AC-Äquivalent umrechnen','Convert DC to AC equivalent'))+'</div>'+
    '<div data-loss>'+wrap(field(k+'loss',t('Wandlungsverlust (%)','Conversion loss (%)'),'number','min="0" max="99.9" step="0.1"'),field(k+'loss','%','range','min="0" max="99.9" step="0.1"'))+'</div>'+
-   '<small>'+t('Schätzung für die PV-Summe. Direkte DC-Ladung und Teillast können abweichen. Ohne Umrechnung nur als Vergleich verwenden und Summe sowie Lernen abwählen.','Estimate for total PV. Direct DC charging and partial loads can differ. Without conversion, use for comparison only and disable inclusion and learning.')+'</small></div>'+
+   '<small data-dc-hint>'+t('Schätzung für die PV-Summe. Direkte DC-Ladung und Teillast können abweichen. Ohne Umrechnung nur als Vergleich verwenden und Summe sowie Lernen abwählen.','Estimate for total PV. Direct DC charging and partial loads can differ. Without conversion, use for comparison only and disable inclusion and learning.')+'</small></div>'+
+   '<div data-mixed="'+k+'"><p>'+t('Ein vorzeichenbehafteter AC-Saldo für genau einen zugeordneten Wechselrichter. Unter Speicher alle enthaltenen Akkus diesem Wechselrichter zuordnen und „Bereits im AC-Saldo enthalten“ aktivieren. Der DC-Wirkungsgrad wird in beiden Richtungen berücksichtigt; reine AC-Speicher benötigen keine zweite Umrechnung. Die Schätzung wird separat gespeichert. Abweichungen bis 50–150 W bei aktivem Speicher können als 0 gelten.','One signed AC meter for one linked inverter. Link every included battery and enable Included in hybrid AC. DC conversion is applied in both directions; AC batteries need no extra conversion. Estimates are stored separately. Residuals within 50–150 W during battery activity may count as zero.')+'</p>'+
+   check(k+'flip',t('AC-Abgabe negativ (bei eigenem AC-Sensor)','Negative AC output (when using a separate meter)'))+
+   '<small>'+t('Ist der Sensor identisch mit Hybrid-AC unter Messwerte, gilt dessen Vorzeichen. Tagesertrag nur aus unabhängiger PV-Energie, ohne Batterie.','When the sensor is also the net AC meter under Meters, its polarity applies. Daily energy must be independent PV energy, excluding batteries.')+'</small></div>'+
    '<p data-estimate="'+k+'"></p>'+
-   sensor(k+'day',t('Optional · Tagesertrag auf derselben Messseite','Optional · daily yield on the same side'),'e')+
+   sensor(k+'day',t('Optional · reiner PV-Tagesertrag (Hybrid: AC-Äquivalent)','Optional · PV-only daily yield (hybrid: AC equivalent)'),'e')+
    check(k+'count',t('Zur PV-Summe hinzufügen','Include in total PV'))+
    check(k+'hybrid',t('Bereits im Hybrid-AC-Saldo der Hausbilanz enthalten','Already included in net hybrid AC for home balance'))+
    '<div data-hybrid472="'+k.split('.')[1]+'"></div>'+
@@ -2816,7 +2884,7 @@ class PVEditor extends HTMLElement {
 }
 
 
- const words={'Übersicht':'Overview','Teilflächen':'Arrays','Stunden':'Hours','14 Tage':'14 days','Diagnose':'Diagnostics','Gesamtsensor':'Total meter','Anlage im Editor einmal zentral speichern.':'Save plant once in editor.','Solar gesamt':'Total PV','Hausverbrauch':'Home use','Einspeisung':'Export','Netzbezug':'Grid import','PV heute übrig':'PV remaining','PV morgen':'PV tomorrow','Tagesprognose':'Daily forecast','Temperatur':'Temperature','Laden max.':'Max. charge','Ruhezustand':'Idle','Entlädt':'Discharging','Lädt':'Charging','Ab jetzt':'From now','Heute':'Today','Morgen':'Tomorrow','morgen':'tomorrow','Bestes PV-Fenster':'Best PV window','PV-Fenster':'PV window','Speicher gesamt':'Total storage','Speicher':'Storage','Hausleistung':'Home load','Haus':'Home','Anlage':'Plant','Datenlücke':'Gap','Daten unvollständig':'Missing inputs','Prognose unvollständig':'Incomplete forecast','Leistung fehlt':'Power missing','Verbrauch':'Consumption','Leistung':'Power','Geräteplanung':'Load planning','nach Speicherreserve':'after storage','Schätzung für flexible Lasten':'Estimate for flexible loads','in Profilreihenfolge':'in profile order','Kein freies Fenster':'No available window','vor Speicherladung':'before charging','Messwerte':'Readings','Netz':'Grid','Gestrichelt':'Dashed','Szenario ab':'Scenario from','grobe Bandbreite, kein statistisches Intervall':'illustrative range, not a statistical interval','Blasse Balken':'Light bars','vergangen':'past','Tagesmodell':'Daily model','Verlust':'Loss','Wechselrichter':'Inverter','Neigung':'Tilt','Jetzt':'Now','Messung':'Actual','Uhr':'','abgeschlossene Tage':'completed days','Tagesvergleich':'Daily comparison','Fläche':'Array','frei':'free','Quelle':'Source','Revisionen':'Revisions','Versuch':'Attempt','Erfolg':'Success','Sensoren':'Sensors','Ausgeschlossen':'Excluded','Profil':'Profile','Modell':'Model','Grau Basis':'Grey baseline','Gold manuell':'Gold manual','Grün korrigiert':'Green adjusted','Blau Messung':'Blue actual','vorher / nachher':'before / after','Prognose':'Forecast'};
+ const words={'Speicherfüllstand':'State of charge','Speicherleistung':'Battery power','Entladung · ≈ AC':'Discharge · ≈ AC','Ladung · ≈ AC':'Charge · ≈ AC','Solar gesamt ≈':'Solar total ≈','Hybrid-Schätzung':'Hybrid estimate','Übersicht':'Overview','Teilflächen':'Arrays','Stunden':'Hours','14 Tage':'14 days','Diagnose':'Diagnostics','Gesamtsensor':'Total meter','Anlage im Editor einmal zentral speichern.':'Save plant once in editor.','Solar gesamt':'Total PV','Hausverbrauch':'Home use','Einspeisung':'Export','Netzbezug':'Grid import','PV heute übrig':'PV remaining','PV morgen':'PV tomorrow','Tagesprognose':'Daily forecast','Temperatur':'Temperature','Laden max.':'Max. charge','Ruhezustand':'Idle','Entlädt':'Discharging','Lädt':'Charging','Ab jetzt':'From now','Heute':'Today','Morgen':'Tomorrow','morgen':'tomorrow','Bestes PV-Fenster':'Best PV window','PV-Fenster':'PV window','Speicher gesamt':'Total storage','Speicher':'Storage','Hausleistung':'Home load','Haus':'Home','Anlage':'Plant','Datenlücke':'Gap','Daten unvollständig':'Missing inputs','Prognose unvollständig':'Incomplete forecast','Leistung fehlt':'Power missing','Verbrauch':'Consumption','Leistung':'Power','Geräteplanung':'Load planning','nach Speicherreserve':'after storage','Schätzung für flexible Lasten':'Estimate for flexible loads','in Profilreihenfolge':'in profile order','Kein freies Fenster':'No available window','vor Speicherladung':'before charging','Messwerte':'Readings','Netz':'Grid','Gestrichelt':'Dashed','Szenario ab':'Scenario from','grobe Bandbreite, kein statistisches Intervall':'illustrative range, not a statistical interval','Blasse Balken':'Light bars','vergangen':'past','Tagesmodell':'Daily model','Verlust':'Loss','Wechselrichter':'Inverter','Neigung':'Tilt','Jetzt':'Now','Messung':'Actual','Uhr':'','abgeschlossene Tage':'completed days','Tagesvergleich':'Daily comparison','Fläche':'Array','frei':'free','Quelle':'Source','Revisionen':'Revisions','Versuch':'Attempt','Erfolg':'Success','Sensoren':'Sensors','Ausgeschlossen':'Excluded','Profil':'Profile','Modell':'Model','Grau Basis':'Grey baseline','Gold manuell':'Gold manual','Grün korrigiert':'Green adjusted','Blau Messung':'Blue actual','vorher / nachher':'before / after','Prognose':'Forecast'};
 const moreWords={
 'Verbrauchsprognose lückenhaft · Stundenmittel prüfen.':'Load forecast incomplete. Check hourly means.',
 'Alle Geräte einzeln und ohne doppelte IDs zuordnen.':'Assign a unique sensor to every inverter.',

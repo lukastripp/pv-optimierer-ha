@@ -44,7 +44,7 @@ def grid_keys(plant):
     mode=plant.get('grid_mode') or ('signed' if plant.get('grid') else 'split')
     return ('grid',) if mode=='signed' else ('import','export')
 
-def sensors(plant):
+def sensors(plant,estimates=True):
     ids=set(plant.get('pv') or [])
     if 'sources' in plant:
         ids={m for s in plant['sources'] if s.get('active',True) for m in s['meters']}
@@ -57,11 +57,14 @@ def sensors(plant):
     for b in plant.get('batteries',[]):
         if b.get('active',True):
             ids.update(b.get(k) for k in ('power','charge','discharge'))
+    if estimates:
+        from .sources import estimate_ids
+        ids.update(estimate_ids(plant))
     return ids - {None,""}
 
 def capture(plant,get,reasons=None):
     if reasons is None: reasons={}
-    ids=sensors(plant)
+    ids=sensors(plant,estimates=False)
     values={}
     for key in ids:
         if not key:
