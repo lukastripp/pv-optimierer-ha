@@ -56,7 +56,7 @@ jobs:
       github.repository == 'lukastripp/pv-optimierer-ha' &&
       ((github.event_name == 'workflow_dispatch' && inputs.channel != 'check') ||
        (github.event_name == 'push' && github.ref == 'refs/heads/dev' &&
-        github.event.before == '1be7f58a0f12afa0cf68702718388e03382291da' &&
+        github.event.before == '38f6ec124672b5ee9f369205de10b026d08c3670' &&
         github.event.head_commit.message == 'Release PV Optimierer 4.7.2b3'))
     runs-on: ubuntu-latest
     concurrency: pv-optimierer-release

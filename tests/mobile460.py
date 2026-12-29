@@ -86,7 +86,7 @@ with sync_playwright() as pw:
       a.batteries[0].link='hybridK';a.batteries[0].included=true;
       for(const [id,value] of [['sensor.ac',330],['sensor.bat',360]])h.states[id]={state:String(value),attributes:{unit_of_measurement:'W'},last_updated:new Date().toISOString()};
       ed.render();
-      ed.shadowRoot.querySelector('#sources').open=true;ed.shadowRoot.querySelector('#hybrid-test').open=true;
+      ed.shadowRoot.querySelector('#energy440').open=true;ed.shadowRoot.querySelector('#sources').open=true;ed.shadowRoot.querySelector('#hybrid-test').open=true;
     }''')
     page.locator('[data-path="sources.0.side"]').select_option('HYBRID_AC')
     assert page.locator('[data-mixed="sources.0."]').is_visible()
