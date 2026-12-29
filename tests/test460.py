@@ -77,3 +77,35 @@ for i in range(6):
 assert d['grid_cycles'][0]['confirmed']
 print('OK sleeping OpenDTU')
 print('OK hybrid and AC, split meters, appliance and solar exclusions, taper, pause, training guard')
+
+def test_night_idle():
+    from types import SimpleNamespace
+    from datetime import datetime
+    from custom_components.pv_optimizer.conditions import night_zeros
+    key='sensor.micro'
+    src=dict(quiet=True,quiet_unavailable=True,meters=[key])
+    plant=dict(planes=[],inverters=[],batteries=[],sources=[src],quiet_pv=[key])
+    data=dict(plant=plant,profile=dict(latitude=51.21,longitude=7.87))
+    state=SimpleNamespace(state='unavailable',attributes={})
+    winter=datetime.fromisoformat('2026-12-29T07:50:00+01:00').timestamp()
+    summer=datetime.fromisoformat('2026-06-29T07:50:00+02:00').timestamp()
+    def read(t=winter):return night_zeros(data,lambda _:state,t)
+    assert read()=={key} and not read(summer)
+    assert not night_zeros(data,lambda _:None,winter)
+    with tempfile.TemporaryDirectory() as folder:
+        path=Path(folder)/'night.sqlite3'
+        localdb.record(path,{},winter,read())
+        localdb.record(path,{key:.04},winter+60)
+        localdb.record(path,{},winter+60,read())
+        with localdb.connect(path) as db:
+            assert db.execute('select kw from power order by minute').fetchall()==[(0,),(.04,)]
+    for v in ('unknown','0','30'):
+        state.state=v
+        assert not read()
+    state.state='unavailable'
+    src['quiet_unavailable']=False
+    assert not read()
+    src['quiet_unavailable']=True
+    plant['house']=key
+    assert not read()
+test_night_idle()

@@ -1,3 +1,7 @@
+## 4.7.2b2
+
+- PV-Erzeugungsquellen → PV-Ruhemodus → Nachts „nicht verfügbar“ als 0 W werten. Optional für reine PV-Leistung. Bei Sonnenhöhe ≤ 0° zählt der Optimierer unavailable als angenommenen Nullwert in Anzeige und Minutenaufzeichnung. Ein Ausfall ist dann nachts nicht erkennbar. Fehlende Entitäten, unknown und Tageswerte bleiben unverändert. Home-Assistant-Templates benötigen eine eigene Behandlung.
+
 ## 4.7.2b1
 
 - Geführte Ersteinrichtung in acht Schritten auf Basis des bestehenden Anlageneditors. Import, erweiterter Editor und Entwurf bleiben verfügbar.

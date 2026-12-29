@@ -1,4 +1,4 @@
-/* PV Optimierer | Home Assistant Lovelace | 4.7.2b1 | Zentraler Wetterdienst, Statistik lesend, keine Gerätebefehle */
+/* PV Optimierer | Home Assistant Lovelace | 4.7.2b2 | Zentraler Wetterdienst, Statistik lesend, keine Gerätebefehle */
 (() => {
 "use strict";
 const TAG="pv-optimierer", H=3600000, DAY=24*H, Z="Europe/Berlin";
@@ -872,13 +872,38 @@ function updateTree(parent,fresh){
   updateTree(a,b)
  }
 }
+// Same UTC solar elevation sign as plant.sun, including drafts without weather.
+function nightPV(c,now){
+ if(!ok(c.lat)||!ok(c.lon))return false;
+ const {PI,sin,cos}=Math,h=now%86400000/3600000;
+ const day=Math.floor((now-Date.UTC(new Date(now).getUTCFullYear(),0,1))/86400000);
+ const g=2*PI/365*(day+(h-12)/24);
+ const eq=229.18*(.000075+.001868*cos(g)-.032077*sin(g)-.014615*cos(2*g)-.040849*sin(2*g));
+ const dec=.006918-.399912*cos(g)+.070257*sin(g)-.006758*cos(2*g)+.000907*sin(2*g)-.002697*cos(3*g)+.00148*sin(3*g);
+ const lat=c.lat*PI/180,angle=(15*(h-12)+c.lon+eq/4)*PI/180;
+ return sin(lat)*sin(dec)+cos(lat)*cos(dec)*cos(angle)<=0;
+}
+function idleStates(c,raw,now){
+ const sources=(c.sources||[]).filter(s=>s.active!==false&&s.quiet&&s.quiet_unavailable);
+ if(!sources.length||!nightPV(c,now))return raw;
+ const protectedIds=new Set([c.house,c.grid,c.import,c.export,c.ac,c.block,...(c.batteries||[]).flatMap(b=>[b.power,b.charge,b.discharge,b.soc])]);
+ let states=raw;
+ for(const id of list(sources.flatMap(s=>s.meters))){
+  const s=raw[id];
+  if(protectedIds.has(id)||s?.state!=='unavailable'||!['','w','kw'].includes(String(s.attributes?.unit_of_measurement||'').toLowerCase()))continue;
+  if(states===raw)states=Object.create(raw);
+  Object.defineProperty(states,id,{value:{...s,state:'0',pvNightZero:true,attributes:{...s.attributes,unit_of_measurement:'W'}}});
+ }
+ return states;
+}
 function displayStates(card,now){
- const raw=card.ha.states,c=card.c,cache=card.lastGood??=new Map();
+ const c=card.c,raw=idleStates(c,card.ha.states,now),cache=card.lastGood??=new Map();
  let states=raw,delay=Infinity;
  const held=new Set();
  clearTimeout(card.graceTimer);
  for(const [,id,kind] of measurements(c)){
   const s=raw[id];
+  if(s?.pvNightZero){cache.delete(id);continue}
   if(ok(reading(s,kind))){cache.set(id,{s});continue}
   if(s&&!['unavailable','unknown',''].includes(s.state)){cache.delete(id);continue}
   let prev=cache.get(id);
@@ -1245,7 +1270,7 @@ class PVCard extends HTMLElement {
     extra='<article><small>Geräteplanung · nach Speicherreserve · '+this.ui.n+' h</small><b>'+(best?datum(best.t)+' · '+clock(best.t)+' – '+clock(best.t+this.ui.n*H)+' · '+energy(best.amount):best===false?'Kein freies Fenster':'Daten unvollständig')+'</b><small>Schätzung für flexible Lasten · Speicher in Profilreihenfolge</small></article>';
   }
   if(page===0&&!loading&&!fresh)extra=learning471(m,admin)+extra+batteryView4(m);
-  if(page===0&&d.version&&d.version!=='4.7.2b1')extra='<p class="warn">'+(m.en?'Card and backend versions differ. Reload the page.':'Karte und Backend haben unterschiedliche Versionen. Bitte die Seite neu laden.')+'</p>'+extra;
+  if(page===0&&d.version&&d.version!=='4.7.2b2')extra='<p class="warn">'+(m.en?'Card and backend versions differ. Reload the page.':'Karte und Backend haben unterschiedliche Versionen. Bitte die Seite neu laden.')+'</p>'+extra;
   if(page===1)extra=arrayCards(this,m);
   if(page===3)html=theme+'<div class="more">'+fortnight(m)+archiveView(d,m.en,m.hist)+'</div>'+html;
   if(page===4){
@@ -1682,7 +1707,7 @@ function guide(en){
    'Die Hilfe liest keine zusätzlichen Wetterdaten und verändert keine Einstellungen.','Opening help does not fetch additional weather data or change any settings.'],
   ['mdi:console','Diagnose','Diagnostics',
    'Wetterdienst, Energieflüsse und Training prüfen','Check weather, energy balance and training',
-   'SQLite trennt Messwerte von Dateiänderungen. Grün markiert gültige Stunden. Freie Seiten können erneut verwendet werden. Die Minutenzählung beginnt pro Stunde neu. PV-Ruhemodus im Editor pro PV-Sensor einschalten. Nur 0 W bei Sonnenhöhe bis 2° oder aktueller GHI bis 15 W/m² werden toleriert. Fehlende Werte bleiben sichtbar. Unter Prognose kann die separate GTI-Wetterkorrektur aktiviert werden. Pro Bewölkungsgruppe zählt der Tagesmedian von Ist geteilt durch Vorabendprognose vor Wetterkorrektur. Ab fünf Tagen wird die Korrektur bis maximal ±25 % eingeblendet. Standardmäßig zählen alle geeigneten archivierten Tage über Revisionen hinweg. Kontrolliere letzten Erfolg, nächsten Termin, HTTP-Status und GTI-Abdeckung. Der Rasterpunkt des Wettermodells kann vom Standort abweichen. HTTP 429 bedeutet eine Abrufpause. Warte den angezeigten Termin ab. Bei sechs Stunden alten Wetterdaten pausiert die Prognose.|Unter Sensoren siehst du Rohwert, Einheit, Umrechnung und Alter. Δ AC vergleicht die Rechnung mit einem unabhängigen Hauszähler. Bei Abweichungen prüfe zuerst Zeitstempel und Vorzeichen, danach doppelt erfasste Leistungen.|Unter Training siehst du je Messpunkt die Trainingstage, den aktuellen Faktor und das geschätzte Modellvertrauen. MAE vergleicht Fehler vor und nach der Korrektur in kW. „n“ zählt auswertbare Testpunkte. Bei n = 0 ist noch kein Vergleich möglich.|Im Live-Log kombinierst du Kategorie oder Stufe mit der Suche. Mitlaufen springt zum Ende. Admins können Debug für 30 Minuten einschalten und Wetter-JSON ansehen. Export JSON in der Diagnose speichert ausgewählte Statuswerte. Die Anlagensicherung liegt im Editor.',
+   'SQLite trennt Messwerte von Dateiänderungen. Grün markiert gültige Stunden. Freie Seiten können erneut verwendet werden. Die Minutenzählung beginnt pro Stunde neu. PV-Ruhemodus im Editor pro PV-Sensor einschalten. Nur 0 W bei Sonnenhöhe bis 2° oder aktueller GHI bis 15 W/m² werden toleriert. Für unavailable bei Nacht gibt es eine Zusatzoption je PV-Quelle. Unter Prognose kann die separate GTI-Wetterkorrektur aktiviert werden. Pro Bewölkungsgruppe zählt der Tagesmedian von Ist geteilt durch Vorabendprognose vor Wetterkorrektur. Ab fünf Tagen wird die Korrektur bis maximal ±25 % eingeblendet. Standardmäßig zählen alle geeigneten archivierten Tage über Revisionen hinweg. Kontrolliere letzten Erfolg, nächsten Termin, HTTP-Status und GTI-Abdeckung. Der Rasterpunkt des Wettermodells kann vom Standort abweichen. HTTP 429 bedeutet eine Abrufpause. Warte den angezeigten Termin ab. Bei sechs Stunden alten Wetterdaten pausiert die Prognose.|Unter Sensoren siehst du Rohwert, Einheit, Umrechnung und Alter. Δ AC vergleicht die Rechnung mit einem unabhängigen Hauszähler. Bei Abweichungen prüfe zuerst Zeitstempel und Vorzeichen, danach doppelt erfasste Leistungen.|Unter Training siehst du je Messpunkt die Trainingstage, den aktuellen Faktor und das geschätzte Modellvertrauen. MAE vergleicht Fehler vor und nach der Korrektur in kW. „n“ zählt auswertbare Testpunkte. Bei n = 0 ist noch kein Vergleich möglich.|Im Live-Log kombinierst du Kategorie oder Stufe mit der Suche. Mitlaufen springt zum Ende. Admins können Debug für 30 Minuten einschalten und Wetter-JSON ansehen. Export JSON in der Diagnose speichert ausgewählte Statuswerte. Die Anlagensicherung liegt im Editor.',
    'SQLite separates power samples from file changes. Green blocks mark valid hours. Free pages can be reused after a save. The counter resets each hour. Enable PV idle mode per sensor. Only zero watts below 2° elevation or at GHI up to 15 W/m² qualify. Missing readings remain visible. Enable cloud correction under Forecast. Daily median ratios compare actual output with the previous evening before weather correction. Five matching days across compatible versions are required by default. Correction is capped at ±25%. Check last success, next request, HTTP status and GTI coverage. The weather grid point can differ from your location. HTTP 429 triggers a cooldown. Wait for the displayed time. Forecasting pauses when the weather cache reaches six hours.|Sensors shows raw readings, units, conversions and age. Δ AC compares calculated load with an independent home meter. Check timestamps and signs first, then look for double counting.|Training shows training days, current factor and estimated confidence for each meter. MAE compares errors before and after correction in kW. The value n counts eligible test samples. With n = 0 there is no comparison yet.|In the live log, combine a category or level with a search term. Follow jumps to the end. Admins can enable debug for 30 minutes and view weather JSON. Diagnostic Export JSON saves selected status values. Use the editor to back up the plant.',
    'Der Wert ×0,80 entspricht 80 % des manuell korrigierten Modells. Die Prozentangabe daneben beschreibt das Modellvertrauen.','A factor of ×0.80 means 80% of the manually adjusted prediction. The adjacent percentage describes model confidence.']
  ];
@@ -1758,8 +1783,8 @@ function guide(en){
 'The same array has one shared active flag in both views. The inverter has its own active flag. A hybrid can operate without active arrays. For standalone AC storage leave inverter empty, clear hybrid inclusion and check the home helper.|Manage revisions compares two saved profiles. Removing a restore point retains technical history. Diagnostics → SQLite → History shows eligible comparisons. Select a day for hourly curves. Missing data stays missing.|Enable GTI cloud adjustment under Forecast. Weather & snow sets limits and lookback. Ground snow and ten minutes of low positive output may trigger a conservative estimate. Module cover is uncertain. Under Arrays set an immediate loss for 1–168 hours or −1 to cancel.|Tables → soc stores percentages. Select an outlook timestamp to download an hourly 48 h snapshot. Background estimates use direct SQLite home measurements and may be incomplete.'],61)+topic(['mdi:database-search','SQLite · Live-Browser & Sicherung','SQLite · Live browser & backup',
   'Unter Diagnose zeigt Aufzeichnung die erfassten Minuten. Eine gültige Stunde braucht mindestens 45 Messminuten. Ein unveränderter Wert kann mehrfach erfasst werden.|Als Administrator unter Tabellen zwischen power (Leistung in kW), state (gespeicherte Daten als Baum) und growth (Dateigröße) wechseln. Eigene Zeitbereiche in UTC eingeben. Live aktualisiert die Ansicht. CSV und JSON exportieren die sichtbare Seite.|Die Datenanalyse schätzt Energie aus vorhandenen Minuten. Lücken und konstante Werte prüfen. Unter Wartung die Integrität prüfen und die vollständige SQLite-Kopie privat sichern. Teilauszüge ersetzen keine Komplettsicherung.',
   'Recording shows captured minutes. A valid hour requires at least 45 minutes. Unchanged values can be sampled repeatedly.|As an administrator, open Tables to inspect power (kW), state (stored data tree) and growth (file size). Enter custom ranges in UTC. Live refreshes the view. CSV and JSON export the current page.|Analysis estimates energy from recorded minutes. Check gaps and constant values. Use Maintenance to check integrity and keep a private full SQLite snapshot. Partial exports cannot replace a full backup.'],60)+topic(['mdi:weather-night','PV-Erzeugungsquellen · PV-Ruhemodus einrichten','PV generation sources · Set up PV idle mode',
- 'Karte bearbeiten → PV-Erzeugungsquellen. Verwende pro Messgruppe einen Namen und reine PV-Leistung. Wähle einen Summenzähler oder die Einzelgeräte. Markiere für das Lernen nur vollständig erfasste Wechselrichter. Deaktiviere die Summenoption für reine Vergleichsmessungen.|Beispiel mit zwei Quellen. Einen reinen PV-Wechselrichter als AC-Quelle wählen. Ruhemodus nur aktivieren, wenn der Sensor nach einer Meldung von 0 W pausiert. DC1 und DC2 als zweite Quelle mit Messseite DC wählen. „DC in AC-Äquivalent umrechnen“ aktivieren. Bei 3 % werden aus 1.000 W DC geschätzte 970 W AC. Das ist keine Messung der tatsächlichen AC-Abgabe bei direkter Batterieladung. Keine zweite Verlustkorrektur am AC-Sensor vornehmen. Wenn ihr Ertrag im Hybrid-AC enthalten ist, den entsprechenden Haken setzen. Das verhindert erneutes Addieren in der Hausbilanz. Tageszähler je Quelle auf derselben Messseite wählen oder einen gemeinsamen Tageszähler unter Messwerte eintragen.|Netz, Haus, Batterieleistung und Hybrid-AC mit Speicheranteil auslassen. Speichern & synchronisieren wählen.|Unter Diagnose → Sensorzeiten erscheint Ruhemodus bei 0 W und Sonnenhöhe bis 2° oder Globalstrahlung bis 15 W/m². Bei fehlenden Daten oder veralteter positiver Leistung bleibt die Warnung aktiv. Eine unterbrochene Verbindung bei unveränderten 0 W ist nachts nicht erkennbar.',
- 'Edit card → PV generation sources. Name each group and select PV-only power. Use a total or individual meters. Link fully covered inverters for learning. Exclude comparison meters from the total.|Example with two sources. Use AC for a PV-only inverter. Enable idle mode only if it stops reporting after sending zero watts. Group DC1 and DC2, select DC and enable “Convert DC to AC equivalent”. At 3%, 1,000 W DC becomes an estimated 970 W AC. This does not measure AC output during direct battery charging. Leave AC meters unadjusted. If their output is included in net hybrid AC, tick that option to avoid counting it twice in home load. Select daily counters on the same side or override them with a site counter under Meters.|Leave grid, home, battery and hybrid AC meters unchecked. Select Save & sync.|Diagnostics → Sensor timing shows Idle for 0 W at solar elevation up to 2° or GHI up to 15 W/m². Missing or stale positive readings still trigger warnings. A connection loss at a steady zero cannot be detected during idle time.'],42)+topic(['mdi:battery','48 Stunden & Verbrauch','48 hours & demand','SQLite sammelt jede Minute Leistungswerte. 45 Minuten reichen für ein Stundenmittel. Ergänzend dienen Recorder, AC-Bilanz und Differenzen des Tageszählers. n zeigt vergleichbare Stunden früherer Tage. Unter drei Werten ist die Schätzung vorläufig.|Auf breiten Karten steht die Kurve links, Speicher & Netz rechts. Auf schmalen Karten stehen sie untereinander. Öffne Stundenbilanz und scrolle in der Tabelle. Die blaue Linie zeigt den Ladezustand, die goldene Linie das gewichtete SOC-Minimum. Netzbezug und Einspeisung stehen getrennt in der Stundenbilanz. Lücken stoppen die Simulation. Keine Gerätesteuerung.','SQLite samples power every minute. Hourly averages require 45 samples. Recorder, AC balance and daily meter differences fill gaps. n counts historical hours. Estimates below three samples are preliminary.|On wide cards the plot sits on the left and Storage & grid on the right. Narrow cards stack both panels. Expand Hourly balance and scroll within the table. Blue shows SOC, gold the weighted floor. Import and export are separate. Missing values stop simulation. No device control.'],41)+'</section>'+helperGuide+templateLibrary472(en)+'<section class="helpbox manual"><h3><ha-icon icon="mdi:tab"></ha-icon>'+text('Dashboard verwenden','Use the dashboard')+'</h3><p>'+text('Wähle einen Reiter, um seine Werte, Einstellungen und Beispiele zu sehen.','Choose a tab to explore its readings, settings and examples.')+'</p>'+
+ 'Karte bearbeiten → PV-Erzeugungsquellen. Verwende pro Messgruppe einen Namen und reine PV-Leistung. Wähle einen Summenzähler oder die Einzelgeräte. Markiere für das Lernen nur vollständig erfasste Wechselrichter. Deaktiviere die Summenoption für reine Vergleichsmessungen.|Beispiel mit zwei Quellen. Einen reinen PV-Wechselrichter als AC-Quelle wählen. Pausiert die DTU bei 0 W, aktiviere den PV-Ruhemodus. Meldet sie stattdessen unavailable, aktiviere zusätzlich „Nachts nicht verfügbar als 0 W werten“. Bei Sonnenhöhe ≤ 0° gilt das für Live-Anzeige und Minutenaufzeichnung. Historische Nullwerte sind danach nicht unterscheidbar. Externe HA-Templates bleiben unverändert. DC1 und DC2 als zweite Quelle mit Messseite DC wählen. „DC in AC-Äquivalent umrechnen“ aktivieren. Bei 3 % werden aus 1.000 W DC geschätzte 970 W AC. Das ist keine Messung der tatsächlichen AC-Abgabe bei direkter Batterieladung. Keine zweite Verlustkorrektur am AC-Sensor vornehmen. Wenn ihr Ertrag im Hybrid-AC enthalten ist, den entsprechenden Haken setzen. Das verhindert erneutes Addieren in der Hausbilanz. Tageszähler je Quelle auf derselben Messseite wählen oder einen gemeinsamen Tageszähler unter Messwerte eintragen.|Netz, Haus, Batterieleistung und Hybrid-AC mit Speicheranteil auslassen. Speichern & synchronisieren wählen.|Unter Diagnose → Sensorzeiten erscheint Ruhemodus bei 0 W und Sonnenhöhe bis 2° oder Globalstrahlung bis 15 W/m². Bei fehlender Entität, unknown, unavailable am Tag oder veralteter positiver Leistung bleibt die Warnung aktiv. Eine unterbrochene Verbindung bei unveränderten 0 W ist nachts nicht erkennbar.',
+ 'Edit card → PV generation sources. Name each group and select PV-only power. Use a total or individual meters. Link fully covered inverters for learning. Exclude comparison meters from the total.|Example with two sources. Use AC for a PV-only inverter. Enable idle mode if reporting stops at zero. For sleeping devices reporting unavailable, also enable Treat unavailable as 0 W at night. At solar elevation ≤ 0°, this affects live readings and minute history. Historical zeros are indistinguishable. External HA templates remain unchanged. Group DC1 and DC2, select DC and enable “Convert DC to AC equivalent”. At 3%, 1,000 W DC becomes an estimated 970 W AC. This does not measure AC output during direct battery charging. Leave AC meters unadjusted. If their output is included in net hybrid AC, tick that option to avoid counting it twice in home load. Select daily counters on the same side or override them with a site counter under Meters.|Leave grid, home, battery and hybrid AC meters unchecked. Select Save & sync.|Diagnostics → Sensor timing shows Idle for 0 W at solar elevation up to 2° or GHI up to 15 W/m². Missing entities, unknown, daytime unavailability and stale positive readings still trigger warnings. A connection loss at a steady zero cannot be detected during idle time.'],42)+topic(['mdi:battery','48 Stunden & Verbrauch','48 hours & demand','SQLite sammelt jede Minute Leistungswerte. 45 Minuten reichen für ein Stundenmittel. Ergänzend dienen Recorder, AC-Bilanz und Differenzen des Tageszählers. n zeigt vergleichbare Stunden früherer Tage. Unter drei Werten ist die Schätzung vorläufig.|Auf breiten Karten steht die Kurve links, Speicher & Netz rechts. Auf schmalen Karten stehen sie untereinander. Öffne Stundenbilanz und scrolle in der Tabelle. Die blaue Linie zeigt den Ladezustand, die goldene Linie das gewichtete SOC-Minimum. Netzbezug und Einspeisung stehen getrennt in der Stundenbilanz. Lücken stoppen die Simulation. Keine Gerätesteuerung.','SQLite samples power every minute. Hourly averages require 45 samples. Recorder, AC balance and daily meter differences fill gaps. n counts historical hours. Estimates below three samples are preliminary.|On wide cards the plot sits on the left and Storage & grid on the right. Narrow cards stack both panels. Expand Hourly balance and scroll within the table. Blue shows SOC, gold the weighted floor. Import and export are separate. Missing values stop simulation. No device control.'],41)+'</section>'+helperGuide+templateLibrary472(en)+'<section class="helpbox manual"><h3><ha-icon icon="mdi:tab"></ha-icon>'+text('Dashboard verwenden','Use the dashboard')+'</h3><p>'+text('Wähle einen Reiter, um seine Werte, Einstellungen und Beispiele zu sehen.','Choose a tab to explore its readings, settings and examples.')+'</p>'+
   tabs.map(page).join('')+'</section><section class="helpbox"><h3><ha-icon icon="mdi:chart-bell-curve"></ha-icon>'+text('So funktioniert das Lernen','How learning works')+'</h3>'+learnTopics.map((topicData,i)=>topic(topicData,i+7)).join('')+'</section></section>';
 }
 
@@ -1773,10 +1798,10 @@ function timing(c,states,now,d={},en=false){
   const times=[Date.parse(s?.last_reported),Date.parse(s?.last_updated),d.reported?.[id]*1000].filter(ok);
   const ts=times.length?Math.max(...times):null,age=ts===null?null:Math.max(0,Math.floor((now-ts)/1000));
   const quiet=c.quiet_pv?.includes(id)&&pv.includes(id)&&!protectedIds.includes(id);
-  const idle=quiet&&dim&&v===0;
+  const idle=!!s?.pvNightZero||quiet&&dim&&v===0;
   const name=String(s?.attributes?.friendly_name||id);
   let issue=!s||['unknown','unavailable'].includes(s.state)?t('nicht verfügbar','unavailable'):v===null?t('W/kW prüfen','check W/kW'):!ok(age)?t('Zeitstempel fehlt','timestamp missing'):'';
-  return {id,name,ts,age,idle,issue,v};
+  return {id,name,ts,age,idle,issue:s?.pvNightZero?"":issue,v,inferred:s?.pvNightZero};
  });
  const active=rows.filter(r=>!r.idle&&ok(r.ts)),times=active.map(r=>r.ts);
  const lag=times.length?(Math.max(...times)-Math.min(...times))/1000:null;
@@ -1793,7 +1818,7 @@ function overview43(m,d){
  const cutoff=days(m.now)[0][0];
  const covered=new Set([...m.hist.values()].filter(r=>ok(r.house)&&r.t<cutoff&&r.t>=cutoff-42*DAY).map(r=>r.h)).size;
  return '<article><b>'+t('Sensorzeiten','Sensor timing')+' · '+t('Sonnenhöhe','Sun elevation')+' '+fmt(sky.el,1)+'° · GHI '+fmt(sky.ghi,0)+' W/m²</b>'+
- result.rows.map(r=>'<small class="'+(r.issue?'warn':'')+'">'+esc(r.name)+' · '+esc(r.id)+' · '+(m.held?.has(r.id)?t('Aktualisierung','Updating'):r.idle?t('Ruhemodus · 0 W','Idle · 0 W'):esc(r.issue||'OK'))+' · '+stamp(r.ts/1000,m.en)+'</small>').join('')+
+ result.rows.map(r=>'<small class="'+(r.issue?'warn':'')+'">'+esc(r.name)+' · '+esc(r.id)+' · '+(m.held?.has(r.id)?t('Aktualisierung','Updating'):r.inferred?t('Ruhemodus · nicht verfügbar → 0 W angenommen','Idle · unavailable → assumed 0 W'):r.idle?t('Ruhemodus · 0 W','Idle · 0 W'):esc(r.issue||'OK'))+' · '+stamp(r.ts/1000,m.en)+'</small>').join('')+
  '<b>'+t('Verbrauchsprofil','Load profile')+' · '+covered+'/24 h</b><progress style="width:100%" value="'+covered+'" max="24"></progress>'+
  '<b>'+t('Wetterkorrektur nach Bewölkung','Cloud cover correction')+' · '+(m.c.cloud_adjust&&m.c.mode==='roof'?t('aktiv','on'):t('aus','off'))+'</b>'+
  grid((d.bands||[]).map((b,j)=>[groups[j]+' %',b.days+' d · ×'+fmt(b.factor,3)]))+
@@ -2105,7 +2130,7 @@ function dbMount(card,m){
 function databaseView(m,d){
  const t=(de,en)=>m.en?en:de,db=d.database;
  const heading='<h3>SQLite · '+t('Datenbank & Aufzeichnung','Database & recording')+'</h3>';
- if(!db)return heading+'<small>'+t('Warte auf Backend 4.7.2b1 …','Waiting for backend 4.7.2b1 …')+'</small>';
+ if(!db)return heading+'<small>'+t('Warte auf Backend 4.7.2b2 …','Waiting for backend 4.7.2b2 …')+'</small>';
  if(db.error)return heading+'<p class="warn">'+t('Lesefehler','Read failed')+' · '+esc(db.error)+'</p>';
  const w=db.write||{},now=Date.now()/1000,stamp5=x=>stamp(x,m.en);
  const bytes=n=>n>=1073741824?fmt(n/1073741824,2)+' GiB':n>=1048576?fmt(n/1048576,2)+' MiB':fmt(n/1024,1)+' KiB';
@@ -2122,7 +2147,7 @@ function databaseView(m,d){
  const meter=([id,row],idx)=>{
    const a=row.hours.slice(0,24),n=row.hours[24],complete=a.filter(x=>x>=45).length;
    const percentage=fmt(a.reduce((s,x)=>s+x,0)/14.4,1);
-   const issue=reason[w.reasons?.[id]];
+   const issue=w.inferred?.includes(id)?t('Nacht · 0 W angenommen','Night · assumed 0 W'):reason[w.reasons?.[id]];
    const title=(m.states?.[id]?.attributes?.friendly_name||id);
    const strip=a.map((x,j)=>'<span title="'+clock(db.start*1000+(j-24)*H)+' · '+x+'/60" style="flex:1;background:'+(x>=45?'#43bd9e':x?'#da9d31':'#536176')+';border-radius:3px"></span>').join('');
    return '<div style="padding:10px 0;overflow-wrap:anywhere"><b>'+esc(title)+'</b> · '+n+'/45 min · '+complete+'/24 h · '+percentage+' %'+(issue?' <strong class="warn">'+issue+'</strong>':'')+
@@ -2316,7 +2341,7 @@ class PVEditor extends HTMLElement {
     this.baseline=JSON.stringify(this.a);
     if(this.initialFile)await this.import(this.initialFile);
    }
-  }catch(e){this.shadowRoot.textContent=e.message||"Backend 4.7.2b1?";this.started=false}finally{this.initialFile=null}
+  }catch(e){this.shadowRoot.textContent=e.message||"Backend 4.7.2b2?";this.started=false}finally{this.initialFile=null}
  }
  edit(el){
   const path=el.dataset.path,keys=path.split('.'),k=keys.pop(),obj=keys.reduce((x,k)=>k==="port"?(x.port??={}):x[k],this.a);
@@ -2328,6 +2353,8 @@ class PVEditor extends HTMLElement {
  }
  check(){
   if(!this.a)return;
+  const states=idleStates(located(this.a,this.h),this.h.states,Date.now());
+  this.shadowRoot.querySelectorAll('[data-path$=".quiet_unavailable"]').forEach(el=>el.disabled=!at(this.a,el.dataset.path.replace(/quiet_unavailable$/,'quiet')));
   this.checkSetup472();
   this.shadowRoot.querySelectorAll('[data-choice]').forEach(node=>{
    const w=this.a.guide440,match=node.dataset.match;
@@ -2338,7 +2365,7 @@ class PVEditor extends HTMLElement {
   const target=this.shadowRoot.querySelector('[data-grid-preview]');
   if(target?.dataset){
    const t=this.T.bind(this),a=this.a;
-   const val=id=>reading(this.h.states[id],'p');
+   const val=id=>reading(states[id],'p');
    const {imp,exp}=gridFlow(a,val);
    const watts=x=>ok(x)?fmt(x*1000,1)+' W':'–';
    const raw=(mode==='signed'?['grid']:['import','export']).map(k=>watts(val(a[k]))).join(' / ');
@@ -2349,7 +2376,7 @@ class PVEditor extends HTMLElement {
    const k=box.dataset.conversion,src=at(this.a,k.slice(0,-1));
    box.hidden=src.side!=='DC';
    box.querySelector('[data-loss]').hidden=!src.convert;
-   const raw=sum(src.meters.map(id=>reading(this.h.states[id],'p')));
+   const raw=sum(src.meters.map(id=>reading(states[id],'p')));
    const result=sourceValue(src,raw);
    const preview=this.shadowRoot.querySelector('[data-estimate="'+k+'"]');
    preview.textContent=ok(raw)?fmt(raw*1000,0)+' W '+src.side+(src.side==='DC'&&ok(result)?' → ≈ '+fmt(result*1000,0)+' W AC':''):'–';
@@ -2371,12 +2398,13 @@ class PVEditor extends HTMLElement {
   }
   this.shadowRoot.querySelectorAll('ha-selector').forEach(el=>{el.hass=this.h});
   this.shadowRoot.querySelectorAll('[data-live]').forEach(el=>{
-   const id=at(this.a,el.dataset.live),s=this.h.states[id];if(Array.isArray(id)){el.textContent=id.map(k=>k+' · '+(this.h.states[k]?.state??'–')+(ok(reading(this.h.states[k],'p'))?' ✓':' ⚠')).join(' / ');return}
+   const id=at(this.a,el.dataset.live),s=states[id];if(Array.isArray(id)){el.textContent=id.map(k=>k+' · '+(states[k]?.pvNightZero?this.T('0 W angenommen','assumed 0 W'):states[k]?.state??'–')+(ok(reading(states[k],'p'))?' ✓':' ⚠')).join(' / ');return}
    el.textContent=id?(ok(reading(s,el.dataset.unit))?'✓ ':'⚠ ')+(s?.state??'–')+' '+(s?.attributes?.unit_of_measurement||''):'';
   })
  }
  preview(){
   locale=this.T('de-DE','en-GB');const c=runtime(this.a,this.h);
+  const states=idleStates(c,this.h.states,Date.now());
   const status=this.shadowRoot.querySelector('[data-status440]');
   if(status?.dataset){
    const a=this.a,t=this.T.bind(this);
@@ -2384,12 +2412,12 @@ class PVEditor extends HTMLElement {
    const linked=active.filter(p=>c.inverters.some(v=>v.parts.some(part=>part.id===p.id)));
    const count=linked.length,meters=linked.filter(p=>p.sensor).length;
    const sources=c.sources||[];
-   const good=sources.length&&sources.every(s=>s.meters.length&&s.meters.every(id=>ok(reading(this.h.states[id],'p'))));
-   const flow=live(c,this.h.states);
+   const good=sources.length&&sources.every(s=>s.meters.length&&s.meters.every(id=>ok(reading(states[id],'p'))));
+   const flow=live(c,states);
    status.innerHTML=[[(c.weather&&ok(c.lat)&&ok(c.lon))?'✓':'○',t('Standort & Wetter','Site & weather')],[c.inverters.length?'✓':'○',c.inverters.length+' '+t('Wechselrichter','Inverters')],[count&&count===active.length?'✓':'⚠',count+'/'+active.length+' '+t('Flächen zugeordnet','arrays linked')],[good?'✓':'⚠',sources.length+' '+t('PV-Quellen','PV sources')],[ok(flow.house)&&ok(flow.imp)&&ok(flow.exp)?'✓':'○',t('Haus & Netz','Home & grid')],['i',meters+'/'+count+' '+t('Flächensensoren','array meters')],['○',a.planes.length-active.length+' '+t('inaktive Flächen','inactive arrays')]].map(([x,y])=>'<span>'+x+' · '+esc(y)+'</span>').join('')
   }
   if(this.a.guide440){this.check();return}
-  this.shadowRoot.querySelector('.hero').innerHTML='<small>PV OPTIMIERER　/　4.7.2b1</small><h2><ha-icon icon="mdi:map-marker"></ha-icon> '+esc(c.location)+'</h2><small>'+fmt(c.lat,5)+'° · '+fmt(c.lon,5)+'°</small>'+grid([['PV',fmt(sum(c.planes.map(p=>p.kwp)),3)+' kWp'],[this.T('Flächen','Arrays'),c.planes.length],[this.T('Wechselrichter','Inverters'),c.inverters.length],[this.T('Speicher','Storage'),c.batteries.length+' · '+fmt(c.capacity,2)+' kWh']]);
+  this.shadowRoot.querySelector('.hero').innerHTML='<small>PV OPTIMIERER　/　4.7.2b2</small><h2><ha-icon icon="mdi:map-marker"></ha-icon> '+esc(c.location)+'</h2><small>'+fmt(c.lat,5)+'° · '+fmt(c.lon,5)+'°</small>'+grid([['PV',fmt(sum(c.planes.map(p=>p.kwp)),3)+' kWp'],[this.T('Flächen','Arrays'),c.planes.length],[this.T('Wechselrichter','Inverters'),c.inverters.length],[this.T('Speicher','Storage'),c.batteries.length+' · '+fmt(c.capacity,2)+' kWh']]);
   this.shadowRoot.querySelectorAll('[data-angle]').forEach(el=>{
     const p=this.a.planes[el.dataset.angle];
     el.innerHTML='<svg viewBox="0 0 300 105" width="100%"><g fill="currentColor" text-anchor="middle" font-size="11"><text x="60" y="12">N</text><text x="60" y="104">S</text><text x="12" y="59">W</text><text x="108" y="59">E</text><text x="215" y="101">'+fmt(p.tilt,0)+'°</text></g><circle cx="60" cy="55" r="34" stroke="currentColor" fill="none" opacity=".4"/><path transform="rotate('+(+p.azimuth||0)+' 60 55)" d="M60 21L50 74L60 66L70 74Z" fill="#e69f18"/><path d="M158 83H285" stroke="currentColor"/><path d="M171 80h75" transform="rotate(-'+(+p.tilt||0)+' 171 80)" stroke="#d99c27" stroke-width="8"/></svg>'
@@ -2617,8 +2645,8 @@ class PVEditor extends HTMLElement {
   });
   const panel=root.querySelector('[data-draft472]');if(!panel)return;
   try{
-   const c=runtime(a,this.h),v=live(c,this.h.states),en=language(this.raw,this.h)!=='de';
-   const steps=commissioning({c,v,states:this.h.states,en,hist:new Map(),met:new Map(),now:Date.now()},{}).slice(0,3);
+   const c=runtime(a,this.h),states=idleStates(c,this.h.states,Date.now()),v=live(c,states),en=language(this.raw,this.h)!=='de';
+   const steps=commissioning({c,v,states,en,hist:new Map(),met:new Map(),now:Date.now()},{}).slice(0,3);
    const statuses=t('Plausibel|Offen|Prüfen|Fehler','Plausible|Pending|Review|Error').split('|');
    const icons=['✓','○','⚠','!'];
    const rows=steps.map(s=>'<h3>'+esc(s.title)+'</h3><ul>'+s.items.map(r=>'<li>'+icons[r.level]+' '+esc(statuses[r.level]+' · '+r.message)+'</li>').join('')+'</ul>').join('');
@@ -2697,6 +2725,8 @@ class PVEditor extends HTMLElement {
    check(k+'hybrid',t('Bereits im Hybrid-AC-Saldo der Hausbilanz enthalten','Already included in net hybrid AC for home balance'))+
    '<div data-hybrid472="'+k.split('.')[1]+'"></div>'+
    check(k+'quiet',t('PV-Ruhemodus für alle Leistungssensoren dieser Quelle','PV idle mode for all power meters in this source'))+
+   check(k+'quiet_unavailable',t('Nachts „nicht verfügbar“ als 0 W werten','Treat unavailable as 0 W at night'))+
+   '<small>'+t('Nur mit PV-Ruhemodus für reine PV-Leistung. Bei Sonnenhöhe ≤ 0° zählt der angenommene Nullwert auch in der Aufzeichnung. Ein nächtlicher Ausfall bleibt dabei unerkannt.','Requires PV idle mode and PV-only power. At solar elevation ≤ 0°, assumed zeros also count in history. This may hide overnight outages.')+'</small>'+
    '<p>'+t('Welche Wechselrichter deckt die Quelle vollständig ab? Für Auto-Lernen alle zugehörigen Geräte markieren.','Which inverters are fully covered? Select all covered units for learning.')+'</p>'+
    wrap(...a.inverters.map(i=>check(k+'links.'+i.id,esc(i.name))))+learning(k));
   a.grid_mode??=gridMode(a);

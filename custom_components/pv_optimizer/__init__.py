@@ -20,7 +20,7 @@ from .archive import snapshot, settle, summary
 from .learning import sample, train, forecast, report
 from copy import deepcopy
 from statistics import mean
-VERSION="4.7.2b1"
+VERSION="4.7.2b2"
 H = 3600
 URL = "https://api.open-meteo.com/v1/forecast"
 FIELDS = "temperature_2m,cloud_cover,shortwave_radiation,wind_speed_10m"
@@ -340,11 +340,14 @@ class Weather:
                 if values.get(key,0)!=0 or conditions.conditions(self.data,ts)['mode']=='day':
                     values.pop(key,None)
                     reasons[key]='stale' 
-            self.db_write.update(attempt=ts,reasons=reasons,count=len(values))
+            inferred=conditions.night_zeros(self.data,self.hass.states.get,ts) & reasons.keys()
+            for key in inferred:
+                reasons.pop(key)
+            self.db_write.update(attempt=ts,reasons=reasons,count=len(values)+len(inferred),inferred=sorted(inferred))
             try:
-                await self.hass.async_add_executor_job(localdb.record,self.store.path,values,ts)
+                await self.hass.async_add_executor_job(localdb.record,self.store.path,values,ts,inferred)
                 self.db_write.update(error=None,ms=round((time.time()-ts)*1000,1))
-                if values:
+                if values or inferred:
                     self.db_write['success']=time.time()
             except (OSError,localdb.sqlite3.Error) as err:
                 self.db_write.update(error=type(err).__name__,lastError=type(err).__name__,failure=ts)

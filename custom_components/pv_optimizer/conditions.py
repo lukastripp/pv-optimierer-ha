@@ -27,6 +27,20 @@ def intermittent(a):
         protected.update(b.get(k) for k in ('power','charge','discharge'))
     return (allowed & set(a.get('quiet_pv',[])))-protected
 
+def night_zeros(data,get,now):
+    a=data['plant']
+    ids={m for s in a.get('sources',[]) if s.get('active',True)
+         and s.get('quiet') and s.get('quiet_unavailable') for m in s['meters']}
+    if not ids or not data.get('profile') or conditions(data,now)['mode']!='night':
+        return set()
+    result=set()
+    for key in ids & intermittent(a):
+        state=get(key)
+        if state is not None and state.state=='unavailable' and str(
+                state.attributes.get('unit_of_measurement') or '').lower() in ('','w','kw'):
+            result.add(key)
+    return result
+
 def reported(state):
     dt=getattr(state,'last_reported',None) or getattr(state,'last_updated',None)
     return dt.timestamp() if dt else None

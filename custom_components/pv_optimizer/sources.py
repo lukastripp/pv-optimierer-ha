@@ -34,7 +34,7 @@ def validate_sources(a,used):
     learned=set()
     for s in a['sources']:
         check(isinstance(s,dict),'PV-Quelle prüfen')
-        check(all(isinstance(s.get(field,False),bool) for field in ('active','quiet','count','hybrid','learn','freeze','convert')),'Schalter der Quelle prüfen')
+        check(all(isinstance(s.get(field,False),bool) for field in ('active','quiet','quiet_unavailable','count','hybrid','learn','freeze','convert')),'Schalter der Quelle prüfen')
         k=s.get('id')
         check(isinstance(k,str) and re.fullmatch('[a-zA-Z0-9_-]+',k) and k not in used and k not in ('constructor','__proto__','prototype'),'Quellen-ID prüfen')
         used.add(k)

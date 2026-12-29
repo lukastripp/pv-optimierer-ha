@@ -25,7 +25,7 @@ with sync_playwright() as pw:
          if(m.action==='refresh_weather')return 'ok';
          if(m.action==='browse')return {tables:{},sensors:[],rows:[],columns:[],points:[]};
          if(m.action==='edit')return {revision:11,plant,synced:100,versions:[]};
-         if(m.action==='read')return {version:'4.7.2b1',revision:11,plant,updated:0,profile:{latitude:51,longitude:7},database:{total:0,size:4096,free:0,page:4096,at:Date.now()/1000,write:{},meters:{},trend:[]},logs:[]};
+         if(m.action==='read')return {version:'4.7.2b2',revision:11,plant,updated:0,profile:{latitude:51,longitude:7},database:{total:0,size:4096,free:0,page:4096,at:Date.now()/1000,write:{},meters:{},trend:[]},logs:[]};
          return {}
         }};
       c.hass=h;c.tick(true)

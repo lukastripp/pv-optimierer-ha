@@ -16,7 +16,7 @@
 
 ## Inbetriebnahmeassistent
 
-Unter **Diagnose → Inbetriebnahmeassistent** die vier Schritte öffnen. Prüfe Messwerte und Einheiten, Erzeuger und Speicher, Haus- und Netzbilanz sowie Wetter und Verbrauchsprofil. Mit **Weiter** wechselst du den Schritt. **How-to** führt direkt zur passenden Erklärung. Für YAML-Ressourcen die Versionsangabe auf `?v=4.7.2b1` aktualisieren.
+Unter **Diagnose → Inbetriebnahmeassistent** die vier Schritte öffnen. Prüfe Messwerte und Einheiten, Erzeuger und Speicher, Haus- und Netzbilanz sowie Wetter und Verbrauchsprofil. Mit **Weiter** wechselst du den Schritt. **How-to** führt direkt zur passenden Erklärung. Für YAML-Ressourcen die Versionsangabe auf `?v=4.7.2b2` aktualisieren.
 
 Grün bedeutet plausibel, Blau steht für fehlende Prüfvoraussetzungen, Gelb für einen Prüfhinweis und Rot für einen konkreten Konfigurations- oder Messfehler. Für die Hausbilanz gilt der größere Wert aus 150 W und 10 % der höchsten Leistung von PV, Haus und Netz. Vergleiche bei ruhiger Last und zeitgleichen Sensorwerten. Ein aus denselben Messwerten gebildeter Haus-Helfer ist keine unabhängige Kontrolle. Auch unterschiedliche Entitäten können denselben Zähler abbilden. Hinweise auf Doppelzählung, Ladung im Hausverbrauch oder vertauschte Vorzeichen sind deshalb als Gegenprobe gedacht. Es wird nichts geschaltet, gespeichert oder automatisch umkonfiguriert.
 
@@ -71,7 +71,7 @@ Home Assistant und `/config/pv_optimizer.sqlite3` vor dem Update sichern. Integr
 - Im YAML-Ressourcenmodus die Ressource selbst als `type: module` eintragen und Home Assistant neu starten. Bei Bedarf denselben Pfad im Speichermodus als JavaScript-Modul ergänzen.
 
 ```text
-/local/community/pv-optimierer/pv-optimierer.js?v=4.7.2b1
+/local/community/pv-optimierer/pv-optimierer.js?v=4.7.2b2
 ```
 
 Für **Version 4.6.1** unter Ressourcen einmalig `/pv_optimizer/pv-optimierer.js?v=4.6.1` als JavaScript-Modul eintragen. Im eigenen Dashboard die Karte manuell hinzufügen. Das geht auch ab 4.7.0.
@@ -83,7 +83,7 @@ pv_language: auto
 
 ## Beta testen
 
-Im Marketplace unter Einstellungen → Geräte & Dienste → Marketplace den Geräteeintrag für **PV Optimierer** öffnen, die Pre-Release-Entität aktivieren und den Schalter einschalten. In HACS beim Repository gegebenenfalls Pre-Releases anzeigen. Anschließend **v4.7.2b1** auswählen. Vor der Installation sichern, HA neu starten und das Frontend vollständig neu laden. 4.7.1 bleibt auf main das stabile Release.
+Im Marketplace unter Einstellungen → Geräte & Dienste → Marketplace den Geräteeintrag für **PV Optimierer** öffnen, die Pre-Release-Entität aktivieren und den Schalter einschalten. In HACS beim Repository gegebenenfalls Pre-Releases anzeigen. Anschließend **v4.7.2b2** auswählen. Vor der Installation sichern, HA neu starten und das Frontend vollständig neu laden. 4.7.1 bleibt auf main das stabile Release.
 
 Unter How-to → Template-Beispiele gibt es kopierbare neutrale Jinja-Vorlagen. Einheiten, Geräteklasse, Zustandsklasse und Zuordnung im PV Optimierer stehen bei jedem Beispiel. DC-Rohwerte und AC-Äquivalent sauber trennen. Hausenergie aus AC-Tageszählern nur bei passenden Messgrenzen und bestätigtem Verhalten während Netzladung berechnen. Bei Unsicherheit Hausleistung integrieren und täglich zählen. Bestehende Profile werden nicht automatisch geändert.
 
@@ -112,3 +112,8 @@ Die eigene Datenbank enthält unter anderem Anlagenprofil, Sensorbezeichnungen, 
 ## Projekt
 
 Entwicklung und Pflege durch [@lukastripp](https://github.com/lukastripp). Freie Software unter der [MIT-Lizenz](LICENSE). Unabhängiges Community-Projekt.
+
+
+## 4.7.2b2
+
+PV-Erzeugungsquellen → PV-Ruhemodus → Nachts „nicht verfügbar“ als 0 W werten. Optional für reine PV-Leistung. Bei Sonnenhöhe ≤ 0° zählt der Optimierer unavailable als angenommenen Nullwert in Anzeige und Minutenaufzeichnung. Ein Ausfall ist dann nachts nicht erkennbar. Fehlende Entitäten, unknown und Tageswerte bleiben unverändert. Home-Assistant-Templates benötigen eine eigene Behandlung.

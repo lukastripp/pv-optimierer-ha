@@ -107,3 +107,21 @@ console.log('OK bilingual guide and generic meter examples')
  assert(!api.hybridSuggestion472({...a,inverters:[...a.inverters,{id:'hybrid2',kind:'Hybrid'}]},a.sources[1]));
  console.log('OK mixed micro + 2 DC inputs, opt-in hybrid hint and unchanged PV/balance')
 }
+
+{
+ const id='sensor.micro',src={active:true,quiet:true,meters:[id],side:'AC'};
+ const cfg={...c,lat:51.21,lon:7.87,sources:[src],pv:[id],quiet_pv:[id]};
+ const raw={...ha.states,[id]:{state:'unavailable'}};
+ const winter=Date.parse('2026-12-29T07:50:00+01:00');
+ const read=(t=winter)=>displayStates({c:cfg,ha:{states:raw},model:{},tick(){}},t)[id]?.state;
+ assert.equal(read(),'unavailable');
+ src.quiet_unavailable=true;
+ assert.equal(read(),'0');
+ assert.equal(raw[id].state,'unavailable');
+ assert.equal(read(Date.parse('2026-06-29T07:50:00+02:00')),'unavailable');
+ src.quiet=false;assert.equal(read(),'unavailable');src.quiet=true;
+ cfg.ac=id;assert.equal(read(),'unavailable');cfg.ac='';
+ raw[id].state='unknown';assert.equal(read(),'unknown');
+ raw[id]={state:'42',attributes:{unit_of_measurement:'W'}};assert.equal(read(),'42');
+ delete raw[id];assert.equal(read(),undefined);
+}

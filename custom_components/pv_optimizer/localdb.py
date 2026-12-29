@@ -82,11 +82,13 @@ def capture(plant,get,reasons=None):
             reasons[key]="unit" if not factor else "invalid"
     return values
 
-def record(path,values,ts):
+def record(path,values,ts,inferred=()):
     minute=int(ts//60)
     with connect(path) as db:
         db.executemany("INSERT OR REPLACE INTO power VALUES(?,?,?)",[(minute,k,x) for k,x in values.items()])
 
+        # A real sample always wins, regardless of write order within a minute.
+        db.executemany("INSERT OR IGNORE INTO power VALUES(?,?,0)",[(minute,k) for k in inferred])
         db.execute("CREATE TABLE IF NOT EXISTS growth(hour INTEGER PRIMARY KEY, size INTEGER)")
         hour=minute//60
         db.execute("INSERT OR IGNORE INTO growth VALUES(?,?)",(hour,pragma(db,"page_count")*pragma(db,"page_size")))
